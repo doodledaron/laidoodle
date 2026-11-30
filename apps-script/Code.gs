@@ -746,6 +746,8 @@ function readSettings_(ss) {
     hostInstagram: String(s.host_instagram || ''),
     bankText: String(s.bank_text || ''),
     paymentQr: imageUrl_(String(s.payment_qr || '')),
+    // wa.me link for the "join the waitlist" button on full jams ('' when host_whatsapp is empty or "off")
+    hostWhatsapp: /^(|off|no|none)$/i.test(String(s.host_whatsapp || '').trim()) ? '' : waLink_(s.host_whatsapp),
   };
 }
 

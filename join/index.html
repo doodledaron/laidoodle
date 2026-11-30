@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../styles.css?v=202612010900">
-<script src="../data.js?v=202611302200"></script>
+<script src="../data.js?v=202612011000"></script>
 </head>
 <body>
 <main class="screen form-screen" id="app">
@@ -199,7 +199,7 @@
     e = data.events.find(x => x.id === id);
     if (!e) return LD.message(app, "hmm, can't find that jam", 'it might have been moved or taken down.');
     if (LD.isPast(e)) return LD.message(app, 'this jam has ended', 'catch the next one? check the upcoming jams ✎');
-    if (e.spotsLeft <= 0) return LD.message(app, 'this jam is full', `sorry! DM ${LD.esc(settings.hostInstagram)} if u want to be on the waitlist.`);
+    if (e.spotsLeft <= 0) return LD.message(app, 'this jam is full', `sorry! message me to join the waitlist, and I'll let u know if a spot opens ✎<br><a class="pill pill--orange" href="${LD.esc(LD.waitlistUrl(e, settings))}" target="_blank" rel="noopener" style="padding:10px 22px;font-size:18px;margin-top:14px">join the waitlist →</a>`);
     loading.remove();
     init();
   }).catch(() => LD.message(app, 'oops', LD.loadError()));
