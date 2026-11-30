@@ -324,11 +324,6 @@ button.pill { border: 0; }
   font-size: 15px; font-weight: 700; line-height: 1.4; text-align: center;
 }
 .fee-remark[hidden] { display: none; }
-.fee-why {
-  margin: 12px auto 2px; padding: 9px 12px;
-  border: 2px dotted var(--cobalt-faint);
-  font-size: 14.5px; line-height: 1.45; text-align: left;
-}
 
 .block { padding: 26px 18px 0; }
 .block p { font-size: 15px; line-height: 1.5; margin: 6px 0 0; }

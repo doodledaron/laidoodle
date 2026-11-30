@@ -54,7 +54,7 @@ window.LD_FORMATS = {
         { src: 'assets/formats/vision-board/pinterest-vibes.jpg', label: 'pinterest vibes' },
       ],
       tag: ['wanna bring ur own things to cut out?', 'feel free to!'],
-      credit: 'example boards: pinterest & the travel tester',
+      credit: 'source: pinterest',
     },
   },
 };
