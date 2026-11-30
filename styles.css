@@ -340,6 +340,62 @@ button.pill { border: 0; }
 .bring span { white-space: nowrap; margin-right: 14px; }
 .no-mess { margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--pink); }
 
+/* jam formats (formats.js): sticker by the title, early-bird price, step-by-step how it works, inspo strip */
+.format-tag {
+  display: inline-block; margin: 10px 0 0;
+  padding: 5px 12px 7px;
+  background: var(--pink); color: var(--paper);
+  clip-path: var(--torn-edge);
+  font: 17px/1 var(--hand);
+  transform: rotate(-3deg);
+}
+.cost-after { display: block; margin-top: 2px; font-size: 13px; color: var(--cobalt-soft); }
+
+.step-group { margin-top: 14px; }
+.step-group__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.step-group__title { font-family: var(--display); font-size: 24px; line-height: 1; }
+.step-group:nth-of-type(even) .step-group__title { color: var(--pink); }
+.step-group__when { padding: 3px 10px 5px; background: var(--tag); font: 15px/1 var(--hand); color: var(--pink); transform: rotate(-2deg); }
+.howto { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.howto li { position: relative; padding-left: 40px; min-height: 30px; font-size: 15px; line-height: 1.35; }
+.howto li b { display: block; font-size: 16px; }
+.howto li span { display: block; color: var(--cobalt-soft); font-size: 14px; }
+.howto li::before {
+  content: attr(data-n);
+  position: absolute; left: 0; top: 0;
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 2px solid var(--cobalt);
+  display: flex; align-items: center; justify-content: center;
+  font: 700 14px var(--body);
+}
+.step-group:first-of-type .howto li:first-child::before { background: var(--pink); border-color: var(--pink); color: var(--paper); }
+
+.inspo { gap: 18px; padding-top: 12px; scroll-padding-left: 18px; }
+.inspo__item { flex: none; width: 210px; margin: 0; scroll-snap-align: start; }
+.inspo__photo {
+  height: 250px;
+  background-color: var(--scrap); background-size: cover; background-position: center;
+  border: 7px solid var(--scrap);
+  filter: var(--shadow);
+}
+.inspo__item:nth-child(odd) .inspo__photo { transform: rotate(-1.5deg); }
+.inspo__item:nth-child(even) .inspo__photo { transform: rotate(1.5deg); }
+.inspo__label {
+  display: inline-block; margin: -14px 0 0 10px; position: relative;
+  padding: 5px 12px 7px;
+  background: var(--strip);
+  font: 16px/1 var(--hand);
+  transform: rotate(-3deg);
+}
+.inspo__tag {
+  margin: 14px 18px 0; padding: 14px 18px 16px;
+  background: var(--sheet); /* no drop-shadow filter here: with the tilt it stops the first line painting */
+  font: 18px/1.35 var(--hand);
+  transform: rotate(-1deg);
+}
+.inspo__tag span { display: block; color: var(--pink); font-size: 21px; }
+.inspo__credit { margin: 8px 18px 0; font-size: 12px; color: var(--cobalt-soft); }
+
 .join-bar {
   position: sticky; bottom: 0;
   margin-top: 40px;

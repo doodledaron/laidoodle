@@ -24,6 +24,9 @@ const EVENT_HEADERS = [
   'id', HIDDEN_COL, 'short_title', 'title', 'date', 'start_time', 'end_time',
   'venue_short', 'venue', 'map_url', 'fee', 'fee_includes', 'capacity',
   'photos', 'cafe_photos', 'extra_questions', 'doodlers', 'thumbnail', 'cost_remark', 'map_area',
+  'format',      // which kind of jam (formats.js on the site): empty = doodle jam, or e.g. vision-board
+  'early_fee',   // early-bird price in RM (optional); `fee` is the normal price
+  'early_until', // last day of the early-bird price, e.g. 2026-12-06
   // for your own tracking (the site ignores these):
   'announced_at',   // when you posted the jam, so the dashboard can measure time to fill
   'cost_total',     // what the jam cost you in RM (venue, drinks, snacks, materials)
@@ -35,6 +38,7 @@ const SIGNUP_HEADERS = [
   'paid', 'receipt', 'notes', 'extra_answers',
   'agree_safe', 'agree_fee', 'agree_photos', CANCELLED_COL, 'email', 'agree_marketing', 'joined_before',
   'source',   // "how did u find laidoodle?" on the form
+  'amount',   // RM charged at sign-up (early-bird or normal price)
   'attended', // you fill in Y/N after the jam
 ];
 
@@ -248,6 +252,9 @@ function toEvent_(r, taken, tz) {
     venue: String(r.venue),
     mapUrl: String(r.map_url),
     fee: Number(r.fee) || 0,
+    earlyFee: Number(r.early_fee) || 0,
+    earlyUntil: asDate_(r.early_until, tz),
+    format: String(r.format || '').trim().toLowerCase(),
     capacity: capacity,
     spotsLeft: Math.max(0, capacity - taken),
     feeIncludes: String(r.fee_includes || '').trim(),
@@ -291,6 +298,7 @@ function doPost(e) {
 
     const now = new Date();
     let receipt = '';
+    const amount = priceOn_(event, today);
     if (event.fee > 0 && body.receipt && body.receipt.data) {
       const bytes = Utilities.base64Decode(body.receipt.data);
       if (bytes.length > MAX_RECEIPT_BYTES) return json_({ ok: false, error: 'receipt_too_big' });
@@ -311,6 +319,7 @@ function doPost(e) {
       joined_before: body.joined_before || '', // "first time" / "joined before"; older cached pages don't ask
       source: String(body.source || '').slice(0, 120), // "how did u find laidoodle?"; older cached pages don't ask
       paid: event.fee > 0 ? (body.paid ? 'yes' : 'no') : 'free',
+      amount: event.fee > 0 ? amount : '',
       receipt: receipt,
       notes: body.notes || '',
       extra_answers: extra,
@@ -351,7 +360,7 @@ function notifyHost_(ss, event, s) {
       ['how doodly', s.doodly],
       ['joined before?', s.joined_before],
       ['found us via', s.source],
-      ['paid', s.paid],
+      ['paid', s.paid + (s.amount ? ' · RM ' + s.amount : '')],
       ['marketing ok', s.agree_marketing],
       ['receipt', s.receipt ? 'open receipt' : '', s.receipt],
       ['anything to know', s.notes],
@@ -399,7 +408,8 @@ function jamEmailParts_(ss, event, s) {
   const wa = /^(off|no|none)$/i.test(String(st.host_whatsapp || '').trim()) ? '' : String(st.host_whatsapp || '').trim();
   const host = String(st.notify_email || '').trim();
   const when = event.dayLabel + ', ' + longDate_(event.date) + ' · ' + event.timeRange;
-  let cost = event.fee > 0 ? 'RM ' + event.fee + (event.feeIncludes ? ' · includes ' + event.feeIncludes : ' commitment fee') + ' · non-refundable' + (s.paid === 'yes' ? ' (paid ✓)' : '')
+  const amount = Number(s.amount) || priceOn_(event, Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd'));
+  let cost = event.fee > 0 ? 'RM ' + amount + (event.feeIncludes ? ' · includes ' + event.feeIncludes : ' commitment fee') + ' · non-refundable' + (s.paid === 'yes' ? ' (paid ✓)' : '')
     : 'free · just order something at the café ☕';
   if (event.costRemark) cost += '\n+ ' + event.costRemark;
 
@@ -408,7 +418,7 @@ function jamEmailParts_(ss, event, s) {
     ['when', when],
     ['where', event.venue, /^https?:\/\//.test(event.mapUrl) ? event.mapUrl : ''],
     ['cost', cost],
-    ['bring', 'your own pens / markers / pencils / crayons (no watercolors or anything messy please)'],
+    ['bring', BRING_[event.format] || BRING_.doodle],
   ];
   const contact = [];
   if (wa) contact.push(['WhatsApp', wa, waLink_(wa)]);
@@ -502,7 +512,7 @@ function runReminders_(dryRun) {
     if (dryRun) return result.sent.push(who);
     try {
       if (MailApp.getRemainingDailyQuota() < 2) throw new Error('daily email limit reached');
-      MailApp.sendEmail(reminderMail_(ss, jam.event, { name: s.name, email: email, paid: String(s.paid) }, jam.days));
+      MailApp.sendEmail(reminderMail_(ss, jam.event, { name: s.name, email: email, paid: String(s.paid), amount: s.amount }, jam.days));
       signups.getRange(i + 2, col + 1).setValue(now);
       result.sent.push(who);
     } catch (err) {
@@ -779,6 +789,17 @@ function safeCell_(v) {
   if (typeof v !== 'string') return v;
   return /^[=+\-@]/.test(v) ? "'" + v : v;
 }
+
+// The price on a given day (YYYY-MM-DD): early_fee up to and including early_until, then fee.
+function priceOn_(event, day) {
+  return event.earlyFee > 0 && event.earlyUntil && day <= event.earlyUntil ? event.earlyFee : event.fee;
+}
+
+// The "bring" line in confirmation and reminder emails, per format (keep in step with formats.js on the site).
+const BRING_ = {
+  'doodle': 'your own pens / markers / pencils / crayons (no watercolors or anything messy please)',
+  'vision-board': "just urself! materials are provided. optional: ur own art materials, magazines, books or photos for ur vision board",
+};
 
 function asDate_(v, tz) {
   if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');

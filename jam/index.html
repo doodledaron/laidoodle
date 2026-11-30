@@ -20,8 +20,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202611221600">
-<script src="../data.js?v=202610250835"></script>
+<link rel="stylesheet" href="../styles.css?v=202611302200">
+<script src="../data.js?v=202611302200"></script>
+<script src="../formats.js?v=202611302200"></script>
 </head>
 <body>
 <main class="screen" id="app"></main>
@@ -37,6 +38,47 @@
     e ? render(e) : LD.message(app, "hmm, can't find that jam", 'it might have been moved or taken down.');
   }).catch(() => LD.message(app, 'oops', LD.loadError()));
 
+  // "2026-12-06" → "sun, 6 dec"
+  function shortDate(iso) {
+    const d = new Date(iso + 'T12:00:00Z');
+    return `${['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][d.getUTCDay()]}, ${d.getUTCDate()} ${LD.months[d.getUTCMonth()].toLowerCase()}`;
+  }
+
+  // how it works: numbered steps (formats.js → steps) or one paragraph (→ howItWorks)
+  function howItWorks(f) {
+    if (f.steps) {
+      let n = 0;
+      return `<section class="block">
+        <h2 class="h-sub" style="margin:0">how it works?</h2>
+        ${f.steps.map(st => `<div class="step-group">
+          <div class="step-group__head"><span class="step-group__title">${esc(st.title)}</span>${st.when ? `<span class="step-group__when">${esc(st.when)}</span>` : ''}</div>
+          <ol class="howto">${st.items.map(([b, note]) => (++n, `<li data-n="${n}"><b>${esc(b)}</b>${note ? `<span>${esc(note)}</span>` : ''}</li>`)).join('')}</ol>
+        </div>`).join('')}
+      </section>`;
+    }
+    return f.howItWorks ? `<section class="block">
+        <h2 class="h-sub" style="margin:0">how it works?</h2>
+        <p>${f.howItWorks}</p>
+      </section>` : '';
+  }
+
+  // example photos strip (formats.js → inspo); photo paths are relative to the site root
+  function inspo(x) {
+    if (!x || !x.photos || !x.photos.length) return '';
+    return `<section class="block">
+        <h2 class="h-sub" style="margin:0">${esc(x.title || 'some inspo')}</h2>
+        ${x.note ? `<p>${esc(x.note)}</p>` : ''}
+      </section>
+      <div class="past inspo">
+        ${x.photos.map(ph => `<figure class="inspo__item">
+          <div class="inspo__photo" role="img" aria-label="${esc(ph.label || 'example')}"${LD.photoStyle(LD.url.home() + ph.src)}></div>
+          ${ph.label ? `<figcaption class="inspo__label">${esc(ph.label)}</figcaption>` : ''}
+        </figure>`).join('')}
+      </div>
+      ${x.tag ? `<div class="inspo__tag">${esc(x.tag[0])}${x.tag[1] ? `<span>${esc(x.tag[1])} ✂</span>` : ''}</div>` : ''}
+      ${x.credit ? `<p class="inspo__credit">${esc(x.credit)}</p>` : ''}`;
+  }
+
   function render(e) {
     const p = LD.parts(e);
     const ended = LD.isPast(e);
@@ -48,8 +90,13 @@
     const photos = top.length ? top : ['', '', '', ''];
     const showCafeSection = ended && cafe.length > 0;
     const map = /^https?:\/\//.test(e.mapUrl) ? ` <a class="map-link" href="${esc(e.mapUrl)}" target="_blank" rel="noopener">📍 open map</a>` : '';
+    const f = LD.format(e);
+    const price = LD.price(e);
+    const includes = e.feeIncludes ? ` · includes ${esc(e.feeIncludes)}` : ' commitment fee';
     const cost = e.fee > 0
-      ? (e.feeIncludes ? `RM ${esc(e.fee)} · includes ${esc(e.feeIncludes)}` : `RM ${esc(e.fee)} commitment fee`)
+      ? (price.early
+        ? `<b>RM ${esc(price.now)}</b> early bird till ${esc(shortDate(price.until))}${includes}<span class="cost-after">RM ${esc(price.full)} after that</span>`
+        : `RM ${esc(price.now)}${includes}`)
       : 'free · just order something at the café ☕';
     // past jams: the bar shows how many doodlers came (the sheet's doodlers column, or sign-ups if empty)
     const taken = ended ? Number(e.doodlers) || 0 : e.capacity - e.spotsLeft;
@@ -69,7 +116,8 @@
       <div class="detail-head">
         <div class="detail-head__kicker">${esc(e.shortTitle)}</div>
         <h1>${esc(e.title)}</h1>
-        <div><span class="tape">materials provided: papers, crayons &amp; marker pens</span></div>
+        ${f.tag ? `<span class="format-tag">${esc(f.tag)}</span>` : ''}
+        <div><span class="tape">${esc(f.materials)}</span></div>
       </div>
 
       <div class="info">
@@ -79,10 +127,8 @@
         <div class="info__row"><span class="info__label">spots</span><span class="spots"><span style="width:${pct}%"></span></span><span style="font-size:14px">${e.capacity ? `${taken}/${e.capacity}` : taken}</span></div>
       </div>
 
-      ${ended ? '' : `<section class="block">
-        <h2 class="h-sub" style="margin:0">how it works?</h2>
-        <p><mark>I'll provide papers, crayons and marker pens.</mark> it'll be 1 long table or a few. <mark>feel free to move your table around</mark> and make yourself home. no one is forced to share stories, no pressure to TALK &amp; SOCIALIZE.</p>
-      </section>`}
+      ${ended ? '' : howItWorks(f)}
+      ${ended ? '' : inspo(f.inspo)}
 
       ${showCafeSection ? `
       <section class="block">
@@ -93,11 +139,11 @@
         ${cafe.map((src, i) => `<div class="cafe-photos__item" role="img" aria-label="café photo ${i + 1}"><div class="past__photo placeholder"${LD.photoStyle(src)}></div></div>`).join('')}
       </div>` : ''}
 
-      ${ended ? '' : `<section class="block">
+      ${ended || !f.bring ? '' : `<section class="block">
         <h2 class="h-sub" style="margin:0">bring your own (optional)</h2>
-        <p class="bring-note">feel free to bring your own too, coz sharing is caring ♡</p>
-        <div class="bring"><span>○ markers / pens</span><span>○ pencils</span><span>○ anything u like</span></div>
-        <div class="no-mess">✕ no watercolors or anything messy please</div>
+        <p class="bring-note">${esc(f.bring.note)}</p>
+        ${f.bring.items && f.bring.items.length ? `<div class="bring">${f.bring.items.map(x => `<span>○ ${esc(x)}</span>`).join('')}</div>` : ''}
+        ${f.bring.noMess ? `<div class="no-mess">✕ ${esc(f.bring.noMess)}</div>` : ''}
       </section>`}
 
       <div class="join-bar">

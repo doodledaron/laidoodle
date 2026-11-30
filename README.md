@@ -65,6 +65,9 @@ Changes show up on the site the next time someone loads the page. No redeploys.
 | `cost_total` | for your tracking only: what the jam cost you in RM (venue, drinks, snacks, materials) | `240` |
 | `feedback_sheet` | for your tracking only: link to this jam's feedback form responses sheet. Once a day its answers are copied into the **Feedback** tab. | |
 | `map_area` | where the café is, for the home page's **where we've explored** map. Pick an area from the dropdown (e.g. `Bangsar`, `PJ`, `Shah Alam`), or type `lat, lng` for a spot that isn't listed. Approximate is fine: it's a doodle map. Empty = no pin. Past jams get an orange pin (joined by a dashed "journey" line); upcoming jams get a dashed "next stop" pin. | `Bangsar` |
+| `format` | which kind of jam, which sets the jam page's tag, materials, how it works, bring-your-own and inspo. Empty = normal doodle jam. The kinds and their wording live in `formats.js` (add a new kind there, then type its name here). | `vision-board` |
+| `early_fee` | optional early-bird price in RM. `fee` is then the normal price after the cutoff. | `45` |
+| `early_until` | the **last** day of the early-bird price (Malaysia time). From the next day the site, form and emails use `fee`. | `2026-12-06` |
 
 - **Photo folders:** just paste the folder link. The script switches each photo in it to *anyone with the link* so visitors can see it (your receipts folder is never touched). New photos you drop into a folder show up on the site within ~10 minutes.
 - **Add a jam:** add a row.

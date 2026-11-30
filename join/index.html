@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202611221600">
-<script src="../data.js?v=202610250835"></script>
+<link rel="stylesheet" href="../styles.css?v=202611302200">
+<script src="../data.js?v=202611302200"></script>
 </head>
 <body>
 <main class="screen form-screen" id="app">
@@ -215,7 +215,8 @@
     // payment step content (paid jams), otherwise drop the fee acknowledgement
     if (paid) {
       document.getElementById('fee-name').textContent = e.shortTitle;
-      document.getElementById('fee-amount').textContent = `RM ${e.fee}`;
+      const price = LD.price(e);
+      document.getElementById('fee-amount').textContent = `RM ${price.now}${price.early ? ' · early bird' : ''}`;
       if (e.feeIncludes) Object.assign(document.getElementById('fee-includes'), { hidden: false, textContent: `includes ${e.feeIncludes}` });
       if (e.costRemark) Object.assign(document.getElementById('fee-remark'), { hidden: false, textContent: `⚠️ heads up: ${e.costRemark}` });
       document.getElementById('fee-bank').textContent = settings.bankText;

@@ -19,6 +19,7 @@ window.LAIDOODLE = {
     },
     events: [
       { id: 'jam-05', shortTitle: 'Doodle Jam #05', title: 'autumn leaves & lemon tea', date: '2026-11-14', dayLabel: 'Sat', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'café TBD', venue: 'café name, street', mapUrl: '', fee: 10, feeIncludes: '1 drink', capacity: 8, spotsLeft: 4, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 4, thumbnail: '', costRemark: '', mapPoint: [3.130, 101.671], area: 'Bangsar' },
+      { id: 'jam-06', format: 'vision-board', shortTitle: 'Dear Future Me', title: 'Vision-board jam #1: Dear Future Me', date: '2026-12-12', dayLabel: 'Sat', timeShort: '2pm', timeRange: '2pm–5pm', venueShort: 'Event Space', venue: 'Goodnosh PJ @ The Third Place', mapUrl: '', fee: 49, earlyFee: 45, earlyUntil: '2026-12-06', feeIncludes: 'art materials + kombucha', capacity: 12, spotsLeft: 12, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 0, thumbnail: '', costRemark: '' },
       { id: 'winter-zine', shortTitle: 'Winter zine jam', title: 'winter zine jam', date: '2026-12-06', dayLabel: 'Sun', timeShort: '3pm', timeRange: '3–6pm', venueShort: 'café TBD', venue: 'café TBD', mapUrl: '', fee: 0, capacity: 8, spotsLeft: 8, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 0, thumbnail: '', costRemark: '' },
       { id: 'jam-04', shortTitle: '#04 picnic edition', title: 'picnic edition', date: '2025-10-12', dayLabel: 'Sun', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'park', venue: 'park', mapUrl: '', fee: 0, capacity: 10, spotsLeft: 1, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 9, thumbnail: '', costRemark: '', mapPoint: [3.107, 101.607], area: 'Petaling Jaya (PJ)' },
       { id: 'jam-03', shortTitle: '#03 rainy café', title: 'rainy café', date: '2025-09-21', dayLabel: 'Sun', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'café', venue: 'café', mapUrl: '', fee: 0, capacity: 8, spotsLeft: 2, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 6, thumbnail: '', costRemark: '', mapPoint: [3.146, 101.711], area: 'Bukit Bintang' },
@@ -100,6 +101,24 @@ window.LD = {
 
   loadError() {
     return `couldn't load the jams right now, try refreshing (or DM ${LD.esc(window.LAIDOODLE.sample.settings.hostInstagram)})`;
+  },
+
+  // Today in Malaysia (YYYY-MM-DD), so early-bird prices switch at the same moment for everyone.
+  todayMY() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+  },
+
+  // → { now, early, full, until }. `early` is true while the early-bird price applies
+  // (Events: early_fee + early_until; early_until is the LAST early-bird day).
+  price(e) {
+    const early = e.earlyFee > 0 && !!e.earlyUntil && LD.todayMY() <= e.earlyUntil;
+    return { now: early ? e.earlyFee : e.fee, early, full: e.fee, until: e.earlyUntil };
+  },
+
+  // This jam's page content from formats.js (falls back to the normal doodle jam).
+  format(e) {
+    const all = window.LD_FORMATS || {};
+    return all[String(e.format || '').trim().toLowerCase()] || all.doodle;
   },
 
   parts(e) {
