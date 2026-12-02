@@ -83,6 +83,15 @@ A row is added for each person who signs up. For paid jams a receipt upload is r
 - **`attended`:** after a jam, set `Y` for people who came and `N` for no-shows (pick from the dropdown). The dashboard uses it for the show-up rate.
 - You can add your own columns (e.g. `confirmed`, `notes to self`). The script only fills in its own columns and leaves yours alone.
 - Tip: **Data → Create a filter** on `event_id` shows one jam's list.
+- `amount` is the RM charged at sign-up (early-bird or normal price).
+
+### Waitlist (Waitlist tab)
+
+When a jam is full, its page shows **join the waitlist →**, and the same form saves people to the **Waitlist** tab instead of Signups. There's no payment step. The tab is created by the first waitlist sign-up.
+
+- Each row has the person's details and `position`, their place in line for that jam (1, 2, 3…). You get a "✎ waitlist #N" email, and they get a "u're on the waitlist" email.
+- **A spot opens:** set the cancelled person's `isCancelled? (Y/N)` to `Y`, then message the first person in line for that jam (WhatsApp/IG). Note it in `contacted`. They sign up through the normal form. Anyone browsing can also take the spot, so message them quickly.
+- The jam page shows how many are waiting ("this jam is full · 3 waiting").
 
 ### Sign-up emails
 

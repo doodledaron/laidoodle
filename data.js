@@ -16,7 +16,6 @@ window.LAIDOODLE = {
       hostInstagram: '@doodledaron',
       bankText: 'or bank transfer: account details',
       paymentQr: '',
-      hostWhatsapp: 'https://wa.me/60123456789', // sample only
     },
     events: [
       { id: 'jam-05', shortTitle: 'Doodle Jam #05', title: 'autumn leaves & lemon tea', date: '2026-11-14', dayLabel: 'Sat', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'café TBD', venue: 'café name, street', mapUrl: '', fee: 10, feeIncludes: '1 drink', capacity: 8, spotsLeft: 4, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 4, thumbnail: '', costRemark: '', mapPoint: [3.130, 101.671], area: 'Bangsar' },
@@ -114,16 +113,6 @@ window.LD = {
   price(e) {
     const early = e.earlyFee > 0 && !!e.earlyUntil && LD.todayMY() <= e.earlyUntil;
     return { now: early ? e.earlyFee : e.fee, early, full: e.fee, until: e.earlyUntil };
-  },
-
-  // Full jam → where "join the waitlist" goes: a WhatsApp chat with the host, message already typed
-  // (Settings → host_whatsapp), or the host's Instagram when there's no WhatsApp.
-  waitlistUrl(e, settings) {
-    const p = LD.parts(e);
-    const msg = `hi! ${e.shortTitle} (${String(e.dayLabel).toLowerCase()} ${p.dayNum} ${p.mon.toLowerCase()}) is full, can i join the waitlist? ✎ my IG: @`;
-    if (settings && settings.hostWhatsapp) return `${settings.hostWhatsapp}?text=${encodeURIComponent(msg)}`;
-    const ig = String((settings && settings.hostInstagram) || window.LAIDOODLE.sample.settings.hostInstagram).replace(/^@/, '');
-    return `https://instagram.com/${encodeURIComponent(ig)}`;
   },
 
   // This jam's page content from formats.js (falls back to the normal doodle jam).

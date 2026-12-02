@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202612010900">
-<script src="../data.js?v=202612011000"></script>
+<link rel="stylesheet" href="../styles.css?v=202612021000">
+<script src="../data.js?v=202612021000"></script>
 <script src="../formats.js?v=202612010900"></script>
 </head>
 <body>
@@ -33,9 +33,9 @@
   const id = new URLSearchParams(location.search).get('id');
   app.innerHTML = LD.loader('loading jam');
 
-  LD.load().then(({ events, settings }) => {
+  LD.load().then(({ events }) => {
     const e = events.find(x => x.id === id);
-    e ? render(e, settings) : LD.message(app, "hmm, can't find that jam", 'it might have been moved or taken down.');
+    e ? render(e) : LD.message(app, "hmm, can't find that jam", 'it might have been moved or taken down.');
   }).catch(() => LD.message(app, 'oops', LD.loadError()));
 
   // "2026-12-06" → "sun, 6 dec"
@@ -79,7 +79,7 @@
       ${x.credit ? `<p class="inspo__credit">${esc(x.credit)}</p>` : ''}`;
   }
 
-  function render(e, settings) {
+  function render(e) {
     const p = LD.parts(e);
     const ended = LD.isPast(e);
     const open = !ended && e.spotsLeft > 0;
@@ -102,7 +102,7 @@
     const taken = ended ? Number(e.doodlers) || 0 : e.capacity - e.spotsLeft;
     const pct = e.capacity ? Math.min(100, Math.round((taken / e.capacity) * 100)) : (ended && taken ? 100 : 0);
     const full = !ended && e.spotsLeft <= 0;
-    const status = ended ? 'this jam has ended' : full ? 'this jam is full' : `${e.spotsLeft} spots left`;
+    const status = ended ? 'this jam has ended' : full ? `this jam is full${e.waitlist ? ` · ${e.waitlist} waiting` : ''}` : `${e.spotsLeft} spots left`;
 
     document.title = `laidoodle · ${e.shortTitle}`;
     app.innerHTML = `
@@ -149,9 +149,7 @@
 
       <div class="join-bar">
         <div class="join-bar__info">${status}<strong>${p.monTitle} ${p.dayNum} · ${esc(e.timeShort)}</strong></div>
-        ${full
-          ? `<a class="pill pill--orange" href="${esc(LD.waitlistUrl(e, settings))}" target="_blank" rel="noopener">join the waitlist →</a>`
-          : `<a class="pill pill--orange" href="${LD.url.join(e.id)}"${open ? '' : ' aria-disabled="true" tabindex="-1"'}>I'm coming →</a>`}
+        <a class="pill pill--orange" href="${LD.url.join(e.id)}"${open || full ? '' : ' aria-disabled="true" tabindex="-1"'}>${full ? 'join the waitlist →' : "I'm coming →"}</a>
       </div>
     `;
 

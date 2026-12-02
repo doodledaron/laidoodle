@@ -33,6 +33,13 @@ const EVENT_HEADERS = [
   'feedback_sheet', // link to this jam's feedback form responses sheet; syncFeedback copies it into Feedback
 ];
 
+// People who joined the waitlist of a full jam. The site never reads this tab back except to count it.
+const WAITLIST_HEADERS = [
+  'timestamp', 'event_id', 'event', 'position', 'name', 'instagram', 'phone', 'email', 'doodly',
+  'joined_before', 'source', 'notes', 'extra_answers', 'agree_safe', 'agree_photos', 'agree_marketing',
+  'contacted', // you fill in: when you told them a spot opened (and whether they took it)
+];
+
 const SIGNUP_HEADERS = [
   'timestamp', 'event_id', 'event', 'name', 'instagram', 'phone', 'doodly',
   'paid', 'receipt', 'notes', 'extra_answers',
@@ -229,9 +236,10 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'sync') return syncPage_(); // the dashboard's "Sync data" button (Stats.gs)
   const ss = SpreadsheetApp.getActive();
   const counts = signupCounts_(ss);
+  const waiting = waitlistCounts_(ss);
   const events = readRows_(ss.getSheetByName('Events'))
     .filter(r => r.id && !isHiddenRow_(r))
-    .map(r => toEvent_(r, counts[r.id] || 0, ss.getSpreadsheetTimeZone()));
+    .map(r => Object.assign(toEvent_(r, counts[r.id] || 0, ss.getSpreadsheetTimeZone()), { waitlist: waiting[String(r.id).trim()] || 0 }));
   return json_({ settings: readSettings_(ss), events: events });
 }
 
@@ -292,6 +300,7 @@ function doPost(e) {
     const event = toEvent_(row, signupCounts_(ss)[row.id] || 0, tz);
     const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
     if (event.date && event.date < today) return json_({ ok: false, error: 'closed' });
+    if (body.waitlist) return joinWaitlist_(ss, event, body, lock);
     if (event.spotsLeft <= 0) return json_({ ok: false, error: 'full' });
     if (event.fee > 0 && (!body.paid || !body.agree_fee)) return json_({ ok: false, error: 'invalid' });
     if (event.fee > 0 && !(body.receipt && body.receipt.data)) return json_({ ok: false, error: 'receipt_missing' });
@@ -338,6 +347,108 @@ function doPost(e) {
     return json_({ ok: true });
   } finally {
     lock.releaseLock();
+  }
+}
+
+// ---------- waitlist: a full jam's sign-up form saves here instead ----------
+
+// Called from doPost while it holds the lock. Saves the person to the Waitlist tab with their place in
+// the queue, then emails you and them. If a spot has opened meanwhile, it says so and saves nothing.
+function joinWaitlist_(ss, event, body, lock) {
+  if (event.spotsLeft > 0) return json_({ ok: false, error: 'open' });
+  const sheet = waitlistSheet_(ss);
+  const position = readRows_(sheet).filter(r => String(r.event_id).trim() === event.id).length + 1;
+  const w = {
+    timestamp: new Date(),
+    event_id: event.id,
+    event: event.shortTitle,
+    position: position,
+    name: body.name,
+    instagram: String(body.instagram).trim().replace(/^@+/, '').toLowerCase(),
+    phone: body.phone,
+    email: body.email,
+    doodly: body.doodly,
+    joined_before: body.joined_before || '',
+    source: String(body.source || '').slice(0, 120),
+    notes: body.notes || '',
+    extra_answers: (body.extra || []).map(x => x.q + ': ' + (x.a || '')).join('\n'),
+    agree_safe: 'yes',
+    agree_photos: 'yes',
+    agree_marketing: body.agree_marketing ? 'yes' : 'no',
+  };
+  appendByHeader_(sheet, w);
+  lock.releaseLock();
+  waitlistEmails_(ss, event, w);
+  return json_({ ok: true, waitlist: true, position: position });
+}
+
+function waitlistSheet_(ss) {
+  const sheet = ensureSheet_(ss, 'Waitlist', WAITLIST_HEADERS);
+  upgradeHeaders_(sheet, WAITLIST_HEADERS, {});
+  return sheet;
+}
+
+function waitlistCounts_(ss) {
+  const counts = {};
+  const sheet = ss.getSheetByName('Waitlist');
+  if (!sheet || sheet.getLastRow() < 2) return counts;
+  readRows_(sheet).forEach(r => { if (r.event_id) counts[String(r.event_id).trim()] = (counts[String(r.event_id).trim()] || 0) + 1; });
+  return counts;
+}
+
+// One email to you (who joined, how to reach them) and one to them (their place in the queue).
+function waitlistEmails_(ss, event, w) {
+  const st = settingsMap_(ss);
+  const ig = String(w.instagram).replace(/^@?/, '');
+  const date = event.dayLabel + ', ' + longDate_(event.date);
+  try {
+    const to = String(st.notify_email || '').trim() || Session.getEffectiveUser().getEmail();
+    if (to && !/^(off|no|n|none)$/i.test(to)) {
+      const rows = [
+        ['jam', event.shortTitle + ' · ' + date],
+        ['place in line', '#' + w.position],
+        ['name', w.name],
+        ['instagram', '@' + ig, 'https://instagram.com/' + encodeURIComponent(ig)],
+        ['phone / whatsapp', w.phone, waLink_(w.phone)],
+        ['email', w.email, 'mailto:' + w.email],
+        ['anything to know', w.notes],
+      ].filter(r => String(r[1]).trim());
+      MailApp.sendEmail({
+        to: to,
+        subject: '✎ waitlist #' + w.position + ': ' + w.name + ' → ' + event.shortTitle,
+        body: rows.map(r => r[0] + ': ' + r[1]).join('\n') + '\n\nall waiting: ' + ss.getUrl(),
+        htmlBody: '<div style="font-family:sans-serif;font-size:15px;color:#1d1d1d">' +
+          '<p style="font-size:18px">✎ <b>' + esc_(w.name) + '</b> joined the waitlist for <b>' + esc_(event.shortTitle) + '</b> (#' + w.position + ')</p>' +
+          '<table cellpadding="6" style="border-collapse:collapse">' +
+          rows.map(r => '<tr><td style="color:#888;vertical-align:top">' + r[0] + '</td><td>' +
+            (r[2] ? '<a href="' + esc_(r[2]) + '">' + esc_(r[1]) + '</a>' : esc_(r[1])) + '</td></tr>').join('') +
+          '</table><p><a href="' + ss.getUrl() + '">open the Waitlist tab</a></p></div>',
+        name: 'laidoodle',
+      });
+    }
+  } catch (err) {
+    console.error('waitlist email to host failed: ' + err);
+  }
+  try {
+    const text = 'hi ' + w.name + " ✎\n\nu're on the waitlist for " + event.shortTitle + ' (' + date + '), #' + w.position + ' in line.' +
+      "\n\nif a spot opens, i'll message u on whatsapp or IG, in waitlist order. nothing to pay until then." +
+      '\n\nsee u soon (hopefully!),\nlaidoodle';
+    const mail = {
+      to: w.email,
+      subject: "✎ u're on the waitlist: " + event.shortTitle + ' · ' + date,
+      body: text,
+      htmlBody: '<div style="font-family:sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d;max-width:480px">' +
+        '<p style="font-size:20px;margin:0 0 8px">hi ' + esc_(w.name) + ' ✎</p>' +
+        "<p>u're on the waitlist for <b>" + esc_(event.shortTitle) + '</b> (' + esc_(date) + '), <b>#' + w.position + '</b> in line.</p>' +
+        "<p>if a spot opens, i'll message u on whatsapp or IG, in waitlist order. nothing to pay until then.</p>" +
+        '<p>see u soon (hopefully!),<br>laidoodle</p></div>',
+      name: 'laidoodle',
+    };
+    const host = String(st.notify_email || '').trim().split(',')[0].trim();
+    if (isEmail_(host)) mail.replyTo = host;
+    MailApp.sendEmail(mail);
+  } catch (err) {
+    console.error('waitlist confirmation failed: ' + err);
   }
 }
 
@@ -746,8 +857,6 @@ function readSettings_(ss) {
     hostInstagram: String(s.host_instagram || ''),
     bankText: String(s.bank_text || ''),
     paymentQr: imageUrl_(String(s.payment_qr || '')),
-    // wa.me link for the "join the waitlist" button on full jams ('' when host_whatsapp is empty or "off")
-    hostWhatsapp: /^(|off|no|none)$/i.test(String(s.host_whatsapp || '').trim()) ? '' : waLink_(s.host_whatsapp),
   };
 }
 

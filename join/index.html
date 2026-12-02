@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202612010900">
-<script src="../data.js?v=202612011000"></script>
+<link rel="stylesheet" href="../styles.css?v=202612021000">
+<script src="../data.js?v=202612021000"></script>
 </head>
 <body>
 <main class="screen form-screen" id="app">
@@ -37,6 +37,7 @@
     <!-- 1 · who -->
     <section class="step" data-step="who">
       <div class="step__body step__body--gap">
+        <div class="waitlist-note" id="waitlist-note" hidden>this jam is full, so this adds u to the <b>waitlist</b>. if a spot opens, I'll message u in waitlist order. nothing to pay now ✎</div>
         <h1 class="h-step">hi! who's coming?</h1>
         <input type="text" name="website" class="visually-hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="field">
@@ -157,7 +158,7 @@
     <!-- done -->
     <section class="step" data-step="done" hidden>
       <div class="done">
-        <h1 class="h-step">you're in! ✎</h1>
+        <h1 class="h-step" id="done-title">you're in! ✎</h1>
         <p id="done-text"></p>
         <p class="spam-note" id="done-spam"></p>
         <a class="pill pill--ink" href="../" id="done-home" style="padding:10px 22px;font-size:18px;margin-top:10px">back to laidoodle</a>
@@ -188,7 +189,7 @@
   const steps = [...form.querySelectorAll('.step')];
   const id = new URLSearchParams(location.search).get('id');
   const MAX_RECEIPT = 5 * 1024 * 1024;
-  let e, p, paid, flow, settings, at = 0;
+  let e, p, paid, waitlist, flow, settings, at = 0;
 
   const loading = document.createElement('div');
   loading.innerHTML = LD.loader('getting the form ready');
@@ -199,14 +200,18 @@
     e = data.events.find(x => x.id === id);
     if (!e) return LD.message(app, "hmm, can't find that jam", 'it might have been moved or taken down.');
     if (LD.isPast(e)) return LD.message(app, 'this jam has ended', 'catch the next one? check the upcoming jams ✎');
-    if (e.spotsLeft <= 0) return LD.message(app, 'this jam is full', `sorry! message me to join the waitlist, and I'll let u know if a spot opens ✎<br><a class="pill pill--orange" href="${LD.esc(LD.waitlistUrl(e, settings))}" target="_blank" rel="noopener" style="padding:10px 22px;font-size:18px;margin-top:14px">join the waitlist →</a>`);
     loading.remove();
     init();
   }).catch(() => LD.message(app, 'oops', LD.loadError()));
 
   function init() {
     p = LD.parts(e);
-    paid = e.fee > 0;
+    waitlist = e.spotsLeft <= 0; // full jam → the same form joins the waitlist (no payment step)
+    paid = !waitlist && e.fee > 0;
+    if (waitlist) {
+      document.getElementById('waitlist-note').hidden = false;
+      document.getElementById('submit').textContent = 'add me to the waitlist ✎';
+    }
     flow = ['who', 'doodly', ...(paid ? ['fee'] : []), 'final'];
     document.title = `laidoodle · join ${e.shortTitle}`;
     document.querySelectorAll('.host-ig').forEach(s => s.textContent = settings.hostInstagram);
@@ -384,9 +389,10 @@
     submit.disabled = true;
     submit.textContent = 'sending…';
     const overlay = document.getElementById('sending');
-    document.getElementById('sending-inner').innerHTML = LD.loader('sending ur sign-up');
+    document.getElementById('sending-inner').innerHTML = LD.loader(waitlist ? 'adding u to the waitlist' : 'sending ur sign-up');
     overlay.hidden = false;
 
+    let res;
     try {
       const payload = {
         event_id: e.id,
@@ -408,23 +414,29 @@
         agree_marketing: form.agree_marketing.checked,
         website: form.website.value,
         receipt: paid && receipt.files[0] ? await readFile(receipt.files[0]) : null,
+        waitlist: waitlist,
       };
-      const res = await LD.submit(payload);
+      res = await LD.submit(payload);
       if (!res.ok) {
-        if (res.error === 'full') return LD.message(app, 'aw, it just filled up', `someone grabbed the last spot. DM ${LD.esc(settings.hostInstagram)} to get on the waitlist!`);
+        if (res.error === 'full') return LD.message(app, 'aw, it just filled up', `someone grabbed the last spot. <a href="${LD.url.join(e.id)}" style="text-decoration:underline">join the waitlist</a> instead? ur details will need filling in again, sorry!`);
+        if (res.error === 'open') return LD.message(app, 'good news, a spot just opened!', `<a href="${LD.url.join(e.id)}" style="text-decoration:underline">grab it here</a> before someone else does ✎`);
         if (res.error === 'closed') return LD.message(app, 'this jam has ended', 'catch the next one? check the upcoming jams ✎');
         throw new Error(res.error);
       }
     } catch (err) {
       submit.disabled = false;
-      submit.textContent = 'count me in ✎';
+      submit.textContent = waitlist ? 'add me to the waitlist ✎' : 'count me in ✎';
       sendErr.classList.add('is-shown');
       return;
     } finally {
       overlay.hidden = true; // whatever happened, take the loader away
     }
 
-    document.getElementById('done-text').textContent =
+    if (waitlist) {
+      document.getElementById('done-title').textContent = "u're on the waitlist ✎";
+      document.getElementById('done-text').textContent =
+        `${res.position ? `#${res.position} in line for ` : 'waitlisted for '}${e.shortTitle} (${e.dayLabel}, ${p.monTitle} ${p.dayNum}). if a spot opens, i'll message u on whatsapp or IG, in waitlist order.`;
+    } else document.getElementById('done-text').textContent =
       `see u at ${e.shortTitle} on ${e.dayLabel}, ${p.monTitle} ${p.dayNum} · ${e.timeShort}! if the date or venue changes, i'll let u know on whatsapp or IG.`;
     document.getElementById('done-spam').textContent =
       `📬 a confirmation email is on its way to ${document.getElementById('email').value.trim()}. don't see it in a few minutes? check ur spam / junk folder!`;
