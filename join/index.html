@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202612231000">
-<script src="../data.js?v=202612231000"></script>
+<link rel="stylesheet" href="../styles.css?v=202612232000">
+<script src="../data.js?v=202612232000"></script>
 </head>
 <body>
 <main class="screen form-screen" id="app">
@@ -123,7 +123,7 @@
           <div class="field" id="friends-field" style="margin-top:20px" hidden>
             <label for="friends">who's coming with u?</label>
             <input type="text" id="friends" maxlength="200" placeholder="their names or IG">
-            <small>can be more than one! each friend fills in this form &amp; pays their own spot too</small>
+            <div class="waitlist-note" style="margin-top:10px"><b>this saves ur spot only.</b> each friend has to sign up &amp; pay for their own spot too. can be more than one friend! u'll get a link to send them at the end ✎</div>
             <small class="err">tell me who, so i can match u up</small>
           </div>
         </div>
@@ -173,6 +173,10 @@
       <div class="done">
         <h1 class="h-step" id="done-title">you're in! ✎</h1>
         <p id="done-text"></p>
+        <div class="friends-note" id="done-friends" hidden>
+          <p><b>this only saves ur spot!</b> <span id="done-friends-names"></span> still need to sign up &amp; pay too.</p>
+          <button type="button" class="pill pill--ink" id="share-friends">send them the link →</button>
+        </div>
         <p class="spam-note" id="done-spam"></p>
         <a class="pill pill--ink" href="../" id="done-home" style="padding:10px 22px;font-size:18px;margin-top:10px">back to laidoodle</a>
       </div>
@@ -264,6 +268,21 @@
     const price = LD.price(e);
     document.getElementById('friends-field').hidden = !withFriends();
     document.getElementById('fee-amount').textContent = withFriends() ? `RM ${price.friend}` : `RM ${price.now}${price.early ? ' · early bird' : ''}`;
+  }
+
+  // after a with-friends sign-up: remind them the friends need their own spot, with a message ready to send
+  function remindFriends(friends, me) {
+    document.getElementById('done-friends-names').textContent = friends;
+    document.getElementById('done-friends').hidden = false;
+    const link = new URL(LD.url.join(e.id), location.href).href;
+    const text = `i'm going to ${e.shortTitle} on ${e.dayLabel}, ${p.monTitle} ${p.dayNum}! sign up here to join me: ${link}\n\nat the payment step pick "with friend(s)" and put my name (${me}), so it's RM ${LD.price(e).friend} for u too ✎`;
+    document.getElementById('share-friends').onclick = async () => {
+      if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        try { await navigator.share({ text }); return; }
+        catch (err) { if (err && err.name === 'AbortError') return; } // closed the share sheet
+      }
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    };
   }
 
   const receipt = document.getElementById('receipt');
@@ -423,9 +442,9 @@
     document.getElementById('sending-inner').innerHTML = LD.loader(waitlist ? 'adding u to the waitlist' : 'sending ur sign-up');
     overlay.hidden = false;
 
-    let res;
+    let res, payload;
     try {
-      const payload = {
+      payload = {
         event_id: e.id,
         name: document.getElementById('name').value.trim(), // form.name is the form's own name attribute
         instagram: form.instagram.value.trim(),
@@ -470,6 +489,7 @@
         `${res.position ? `#${res.position} in line for ` : 'waitlisted for '}${e.shortTitle} (${e.dayLabel}, ${p.monTitle} ${p.dayNum}). if a spot opens, i'll message u on whatsapp or IG, in waitlist order.`;
     } else document.getElementById('done-text').textContent =
       `see u at ${e.shortTitle} on ${e.dayLabel}, ${p.monTitle} ${p.dayNum} · ${e.timeShort}! if the date or venue changes, i'll let u know on whatsapp or IG.`;
+    if (payload.friends) remindFriends(payload.friends, payload.name);
     document.getElementById('done-spam').textContent =
       `📬 a confirmation email is on its way to ${document.getElementById('email').value.trim()}. don't see it in a few minutes? check ur spam / junk folder!`;
     show(flow.length);

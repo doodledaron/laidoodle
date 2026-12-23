@@ -350,6 +350,9 @@ button.pill { border: 0; }
   font-size: 14.5px; line-height: 1.45;
 }
 .waitlist-note[hidden] { display: none; }
+.friends-note { padding: 16px 16px 18px; background: var(--sheet); filter: var(--shadow); }
+.friends-note[hidden] { display: none; }
+.friends-note .pill { margin-top: 12px; padding: 12px 20px 13px; font-size: 16px; cursor: pointer; }
 .cost-after { display: block; margin-top: 2px; font-size: 13px; color: var(--cobalt-soft); }
 
 .step-group { margin-top: 14px; }

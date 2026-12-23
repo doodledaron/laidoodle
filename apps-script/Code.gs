@@ -19,6 +19,7 @@
 
 const HIDDEN_COL = 'isHidden? (Y/N)';
 const CANCELLED_COL = 'isCancelled? (Y/N)';
+const SITE_URL = 'https://laidoodle.my/';
 
 const EVENT_HEADERS = [
   'id', HIDDEN_COL, 'short_title', 'title', 'date', 'start_time', 'end_time',
@@ -630,16 +631,24 @@ function jamEmailParts_(ss, event, s) {
 function confirmToDoodler_(ss, event, s) {
   try {
     const x = jamEmailParts_(ss, event, s);
+    // with-friends price: each friend still needs their own sign-up
+    const joinUrl = SITE_URL + 'join/?id=' + encodeURIComponent(event.id);
+    const friendsHtml = s.friends ? '<p style="margin:16px 0 0;padding:10px 12px;background:#fbe3e6;border:2px dashed #E4566A">' +
+      '<b>this only saves ur spot!</b> ' + esc_(s.friends) + ' still need to sign up &amp; pay too. send them this link: ' +
+      '<a href="' + esc_(joinUrl) + '" style="color:#2b3a9e">' + esc_(joinUrl) + '</a><br>' +
+      'at the payment step they pick "with friend(s)" and put ur name, so it\'s RM ' + event.friendFee + ' for them too.</p>' : '';
+    const friendsText = s.friends ? '\n\nthis only saves ur spot! ' + s.friends + ' still need to sign up & pay too. send them this link: ' + joinUrl +
+      '\nat the payment step they pick "with friend(s)" and put ur name, so it\'s RM ' + event.friendFee + ' for them too.' : '';
     const html = '<div style="font-family:sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d;max-width:480px">' +
       '<p style="font-size:20px;margin:0 0 8px">hi ' + esc_(s.name) + ', u\'re in! ✎</p>' +
       '<p style="margin:0 0 14px">see u at <b>' + esc_(event.shortTitle) + '</b>' + (event.title && event.title !== event.shortTitle ? ' (' + esc_(event.title) + ')' : '') + '.</p>' +
-      x.tableHtml +
+      x.tableHtml + friendsHtml +
       '<p style="margin:16px 0 0"><b>questions? ask me anything</b> on ' + x.contactHtml('IG') + ' ✎</p>' +
       '<p style="margin:10px 0 0"><b>can\'t make it?</b> please let me know so someone else can take ur spot: ' + x.contactHtml('DM me') + '.</p>' +
       '<p style="margin:10px 0 0;color:#666">if the date or venue changes, i\'ll let u know on WhatsApp or IG.</p>' +
       '<p style="margin:16px 0 0">see u soon,<br>laidoodle</p></div>';
     const text = 'hi ' + s.name + ", u're in! ✎\n\nsee u at " + event.shortTitle + '.\n\n' +
-      x.tableText +
+      x.tableText + friendsText +
       '\n\nquestions? ask me anything on ' + x.contactText + ' ✎' +
       "\ncan't make it? please let me know so someone else can take ur spot: " + x.contactText + '.' +
       "\nif the date or venue changes, i'll let u know on WhatsApp or IG.\n\nsee u soon,\nlaidoodle";
