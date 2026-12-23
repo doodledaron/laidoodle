@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202612232000">
-<script src="../data.js?v=202612232000"></script>
+<link rel="stylesheet" href="../styles.css?v=202612232200">
+<script src="../data.js?v=202612232200"></script>
 </head>
 <body>
 <main class="screen form-screen" id="app">
@@ -38,6 +38,7 @@
     <section class="step" data-step="who">
       <div class="step__body step__body--gap">
         <div class="waitlist-note" id="waitlist-note" hidden>this jam is full, so this adds u to the <b>waitlist</b>. if a spot opens, I'll message u in waitlist order. nothing to pay now ✎</div>
+        <div class="waitlist-note" id="friend-banner" hidden></div>
         <h1 class="h-step">hi! who's coming?</h1>
         <input type="text" name="website" class="visually-hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="field">
@@ -118,14 +119,9 @@
           <div class="step__q" id="with-q">coming with friends?</div>
           <fieldset class="choices choices--pair" aria-labelledby="with-q">
             <label class="choice"><input type="radio" name="coming" value="solo" checked><span>just me<br><span id="solo-price"></span></span></label>
-            <label class="choice"><input type="radio" name="coming" value="friends"><span>with friend(s)<br><span id="friend-price"></span></span></label>
+            <label class="choice"><input type="radio" name="coming" value="friends"><span>bringing friend(s)<br><span id="friend-price"></span></span></label>
           </fieldset>
-          <div class="field" id="friends-field" style="margin-top:20px" hidden>
-            <label for="friends">who's coming with u?</label>
-            <input type="text" id="friends" maxlength="200" placeholder="their names or IG">
-            <div class="waitlist-note" style="margin-top:10px"><b>this saves ur spot only.</b> each friend has to sign up &amp; pay for their own spot too. can be more than one friend! u'll get a link to send them at the end ✎</div>
-            <small class="err">tell me who, so i can match u up</small>
-          </div>
+          <div class="waitlist-note" id="friends-note" style="margin-top:20px" hidden><b>this saves ur spot only.</b> at the end u'll get ur own link: each friend signs up with it and pays <span class="friend-price"></span> too, as many friends as u like ✎<br><br>if no one joins with ur link, it's <b id="friend-topup"></b> more at the door.</div>
         </div>
         <div class="fee-card">
           <div class="fee-card__name" id="fee-name"></div>
@@ -174,8 +170,9 @@
         <h1 class="h-step" id="done-title">you're in! ✎</h1>
         <p id="done-text"></p>
         <div class="friends-note" id="done-friends" hidden>
-          <p><b>this only saves ur spot!</b> <span id="done-friends-names"></span> still need to sign up &amp; pay too.</p>
-          <button type="button" class="pill pill--ink" id="share-friends">send them the link →</button>
+          <p><b id="done-friends-lead"></b> <span id="done-friends-text"></span></p>
+          <div class="friends-note__link" id="friend-link"></div>
+          <button type="button" class="pill pill--ink" id="share-friends">send my friend link →</button>
         </div>
         <p class="spam-note" id="done-spam"></p>
         <a class="pill pill--ink" href="../" id="done-home" style="padding:10px 22px;font-size:18px;margin-top:10px">back to laidoodle</a>
@@ -206,13 +203,16 @@
   const steps = [...form.querySelectorAll('.step')];
   const id = new URLSearchParams(location.search).get('id');
   const MAX_RECEIPT = 5 * 1024 * 1024;
+  const withCode = new URLSearchParams(location.search).get('with'); // opened from someone's friend link
+  let invite = null; // { name } of the person whose friend link this is
   let e, p, paid, waitlist, flow, settings, at = 0;
 
   const loading = document.createElement('div');
   loading.innerHTML = LD.loader('getting the form ready');
   app.appendChild(loading);
 
-  LD.load().then(data => {
+  Promise.all([LD.load(), withCode ? LD.friend(id, withCode) : null]).then(([data, friend]) => {
+    invite = friend;
     settings = data.settings;
     e = data.events.find(x => x.id === id);
     if (!e) return LD.message(app, "hmm, can't find that jam", 'it might have been moved or taken down.');
@@ -229,6 +229,15 @@
       document.getElementById('waitlist-note').hidden = false;
       document.getElementById('submit').textContent = 'add me to the waitlist ✎';
     }
+    if (withCode) {
+      const banner = document.getElementById('friend-banner');
+      const price = LD.price(e);
+      banner.hidden = false;
+      banner.innerHTML = invite
+        ? `<b>ur joining ${LD.esc(invite.name)} ✎</b>${paid && price.friend ? ` friend price: RM ${LD.esc(price.friend)}` : ''}`
+        : 'hmm, that friend link didn\'t work. ask ur friend to send it again, or carry on without it.';
+      if (invite) form.querySelector('[name=source][value="A friend"]').checked = true;
+    }
     flow = ['who', 'doodly', ...(paid ? ['fee'] : []), 'final'];
     document.title = `laidoodle · join ${e.shortTitle}`;
     document.querySelectorAll('.host-ig').forEach(s => s.textContent = settings.hostInstagram);
@@ -237,11 +246,14 @@
     if (paid) {
       document.getElementById('fee-name').textContent = e.shortTitle;
       const price = LD.price(e);
-      // with-friends price: only asked when it's cheaper than today's price (so not during early bird)
-      if (price.friend && price.friend < price.now) {
+      // friend price: only asked when it's cheaper than today's price (so not during early bird), and not
+      // when they came with someone's friend link (they already get it)
+      if (!invite && e.friendLinks && price.friend && price.friend < price.now) {
         document.getElementById('with-friends').hidden = false;
         document.getElementById('solo-price').textContent = `RM ${price.now}`;
         document.getElementById('friend-price').textContent = `RM ${price.friend} each`;
+        document.querySelector('.friend-price').textContent = `RM ${price.friend}`;
+        document.getElementById('friend-topup').textContent = `RM ${price.now - price.friend}`;
       }
       showAmount();
       if (e.feeIncludes) Object.assign(document.getElementById('fee-includes'), { hidden: false, textContent: `includes ${e.feeIncludes}` });
@@ -263,19 +275,25 @@
     show(0);
   }
 
-  const withFriends = () => form.coming.value === 'friends';
+  const bringing = () => form.coming.value === 'friends';
   function showAmount() {
     const price = LD.price(e);
-    document.getElementById('friends-field').hidden = !withFriends();
-    document.getElementById('fee-amount').textContent = withFriends() ? `RM ${price.friend}` : `RM ${price.now}${price.early ? ' · early bird' : ''}`;
+    const viaFriend = invite && price.friend && price.friend < price.now;
+    document.getElementById('friends-note').hidden = !bringing();
+    document.getElementById('fee-amount').textContent = bringing() || viaFriend ? `RM ${price.friend}` : `RM ${price.now}${price.early ? ' · early bird' : ''}`;
   }
 
-  // after a with-friends sign-up: remind them the friends need their own spot, with a message ready to send
-  function remindFriends(friends, me) {
-    document.getElementById('done-friends-names').textContent = friends;
+  // after signing up: their personal friend link, with a message ready to send
+  function shareLink(code, wasBringing) {
+    const price = LD.price(e);
+    document.getElementById('done-friends-lead').textContent = wasBringing ? 'now bring ur friends!' : 'wanna bring friends?';
+    document.getElementById('done-friends-text').textContent = wasBringing
+      ? `this only saves ur spot. each friend signs up with ur link and pays RM ${price.friend} too.`
+      : `with ur link they pay RM ${price.friend} too, even after the early bird ends.`;
+    const link = new URL(LD.url.join(e.id, code), location.href).href;
+    document.getElementById('friend-link').textContent = link.replace(/^https?:\/\//, '');
     document.getElementById('done-friends').hidden = false;
-    const link = new URL(LD.url.join(e.id), location.href).href;
-    const text = `i'm going to ${e.shortTitle} on ${e.dayLabel}, ${p.monTitle} ${p.dayNum}! sign up here to join me: ${link}\n\nat the payment step pick "with friend(s)" and put my name (${me}), so it's RM ${LD.price(e).friend} for u too ✎`;
+    const text = `i'm going to ${e.shortTitle} on ${e.dayLabel}, ${p.monTitle} ${p.dayNum}! come with me ✎ sign up with my link and it's RM ${price.friend}: ${link}`;
     document.getElementById('share-friends').onclick = async () => {
       if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
         try { await navigator.share({ text }); return; }
@@ -333,15 +351,11 @@
     if (name === 'fee') {
       const ok = form.paid.checked;
       const hasReceipt = !!receipt.files[0];
-      const friends = document.getElementById('friends');
-      const named = !withFriends() || !!friends.value.trim();
-      friends.closest('.field').classList.toggle('is-invalid', !named);
-      if (!named) friends.focus();
       document.getElementById('paid-check').classList.toggle('is-invalid', !ok);
       document.getElementById('paid-err').classList.toggle('is-shown', !ok);
       document.querySelector('.upload').classList.toggle('is-invalid', !hasReceipt);
       document.getElementById('receipt-missing').classList.toggle('is-shown', !hasReceipt);
-      return ok && hasReceipt && named;
+      return ok && hasReceipt;
     }
     if (name === 'final') {
       const boxes = [...steps.find(s => s.dataset.step === 'final').querySelectorAll('input[type=checkbox][required]')];
@@ -456,7 +470,8 @@
           ? 'Other: ' + document.getElementById('source-other').value.trim()
           : form.source.value,
         paid: paid && form.paid.checked,
-        friends: paid && withFriends() ? document.getElementById('friends').value.trim() : '',
+        bringing: paid && bringing(),
+        with: invite ? withCode : '',
         notes: form.notes.value.trim(),
         extra: [...form.querySelectorAll('[data-question]')].map(t => ({ q: t.dataset.question, a: t.value.trim() })),
         agree_safe: form.agree_safe.checked,
@@ -470,7 +485,7 @@
       res = await LD.submit(payload);
       if (!res.ok) {
         if (res.error === 'full') return LD.message(app, 'aw, it just filled up', `someone grabbed the last spot. <a href="${LD.url.join(e.id)}" style="text-decoration:underline">join the waitlist</a> instead? ur details will need filling in again, sorry!`);
-        if (res.error === 'open') return LD.message(app, 'good news, a spot just opened!', `<a href="${LD.url.join(e.id)}" style="text-decoration:underline">grab it here</a> before someone else does ✎`);
+        if (res.error === 'open') return LD.message(app, 'good news, a spot just opened!', `<a href="${LD.url.join(e.id, invite ? withCode : '')}" style="text-decoration:underline">grab it here</a> before someone else does ✎`);
         if (res.error === 'closed') return LD.message(app, 'this jam has ended', 'catch the next one? check the upcoming jams ✎');
         throw new Error(res.error);
       }
@@ -489,7 +504,7 @@
         `${res.position ? `#${res.position} in line for ` : 'waitlisted for '}${e.shortTitle} (${e.dayLabel}, ${p.monTitle} ${p.dayNum}). if a spot opens, i'll message u on whatsapp or IG, in waitlist order.`;
     } else document.getElementById('done-text').textContent =
       `see u at ${e.shortTitle} on ${e.dayLabel}, ${p.monTitle} ${p.dayNum} · ${e.timeShort}! if the date or venue changes, i'll let u know on whatsapp or IG.`;
-    if (payload.friends) remindFriends(payload.friends, payload.name);
+    if (res.friendCode) shareLink(res.friendCode, payload.bringing);
     document.getElementById('done-spam').textContent =
       `📬 a confirmation email is on its way to ${document.getElementById('email').value.trim()}. don't see it in a few minutes? check ur spam / junk folder!`;
     show(flow.length);

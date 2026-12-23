@@ -48,7 +48,9 @@ const SIGNUP_HEADERS = [
   'agree_safe', 'agree_fee', 'agree_photos', CANCELLED_COL, 'email', 'agree_marketing', 'joined_before',
   'source',   // "how did u find laidoodle?" on the form
   'amount',   // RM charged at sign-up (early-bird, with-friends or normal price)
-  'friends',  // who they said they're coming with, when that got them the friend_fee price
+  'friend_code',    // their personal friend link: SITE_URL/join/?id=<jam>&with=<friend_code>
+  'joined_through', // whose friend link they signed up with, e.g. "Sam (sam-x7k2p)"
+  'friends_joined', // how many people signed up with their link (kept up to date by the script)
   'attended', // you fill in Y/N after the jam
 ];
 
@@ -237,6 +239,7 @@ function receiptName_(eventName, person, original, when, tz) {
 
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'sync') return syncPage_(); // the dashboard's "Sync data" button (Stats.gs)
+  if (e && e.parameter && e.parameter.action === 'friend') return json_(friendLink_(e.parameter.event, e.parameter.code)); // someone opened a friend link
   if (e && e.parameter && e.parameter.action === 'checkin') return checkinPage_(e.parameter.event); // the attendance QR code
   const ss = SpreadsheetApp.getActive();
   const counts = signupCounts_(ss);
@@ -267,6 +270,7 @@ function toEvent_(r, taken, tz) {
     earlyFee: Number(r.early_fee) || 0,
     earlyUntil: asDate_(r.early_until, tz),
     friendFee: Number(r.friend_fee) || 0,
+    friendLinks: Number(r.friend_fee) > 0, // tells the form this script can hand out friend links
     format: String(r.format || '').trim().toLowerCase(),
     capacity: capacity,
     spotsLeft: Math.max(0, capacity - taken),
@@ -351,6 +355,108 @@ function checkIn(eventId, who) {
   }
 }
 
+// ---------- friend links (jams with a friend_fee) ----------
+//
+// Someone who signs up "bringing friends" (or as an early bird) gets a personal link:
+//   https://laidoodle.my/join/?id=jam-07&with=sam-x7k2p
+// Whoever signs up with it pays friend_fee, and Signups → joined_through says whose link it was.
+
+const FRIEND_CHECK_DAYS = 3; // this many days before the jam, you get the list of links nobody used
+
+function friendUrl_(eventId, code) {
+  return SITE_URL + 'join/?id=' + encodeURIComponent(eventId) + '&with=' + encodeURIComponent(code);
+}
+
+function isEarlyWithFriends_(event, day) {
+  return event.fee > 0 && event.friendFee > 0 && event.earlyFee > 0 && !!event.earlyUntil && day <= event.earlyUntil;
+}
+
+// "sam-x7k2p": their name (or IG handle when the name has no a-z) + 5 random characters, so nobody can guess it.
+function friendCode_(ss, name, instagram) {
+  const slug = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16);
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789'; // no lookalikes (0/o, 1/i/l)
+  const used = readRows_(ss.getSheetByName('Signups')).map(r => String(r.friend_code));
+  let code;
+  do {
+    code = (slug(name) || slug(instagram) || 'friend') + '-';
+    for (let i = 0; i < 5; i++) code += letters.charAt(Math.floor(Math.random() * letters.length));
+  } while (used.indexOf(code) !== -1);
+  return code;
+}
+
+// The sign-up a friend link belongs to → { name, code }, or null. Still works if that person cancelled.
+function inviter_(ss, eventId, code) {
+  const wanted = String(code || '').trim().toLowerCase();
+  if (!wanted) return null;
+  const hit = readRows_(ss.getSheetByName('Signups')).find(r => String(r.event_id).trim() === String(eventId).trim() && String(r.friend_code || '').trim() === wanted);
+  return hit ? { name: String(hit.name).trim(), code: wanted } : null;
+}
+
+// What the form needs when a friend link is opened: only the name of the person who sent it.
+function friendLink_(eventId, code) {
+  const who = inviter_(SpreadsheetApp.getActive(), eventId, code);
+  return who ? { ok: true, name: who.name } : { ok: false, error: 'not_found' };
+}
+
+// Recounts friends_joined for everyone with a link (cancelled friends don't count).
+function countFriends_(ss) {
+  const sheet = ss.getSheetByName('Signups');
+  const rows = readRows_(sheet);
+  const col = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(key_).indexOf('friends_joined') + 1;
+  const live = rows.filter(r => !isYes_(r.is_cancelled));
+  rows.forEach((r, i) => {
+    const code = String(r.friend_code || '').trim();
+    if (!code) return;
+    r.count = live.filter(f => String(f.joined_through).indexOf('(' + code + ')') !== -1).length;
+    if (col && String(r.friends_joined) !== String(r.count)) sheet.getRange(i + 2, col).setValue(r.count);
+  });
+  return rows;
+}
+
+// Runs with the daily reminders. FRIEND_CHECK_DAYS before a jam it emails you everyone who paid friend_fee
+// for bringing friends but whose link nobody used, so you can message them. Early birds are never listed.
+function checkFriendLinks_() {
+  try {
+    const ss = SpreadsheetApp.getActive();
+    const tz = ss.getSpreadsheetTimeZone();
+    const headers = ss.getSheetByName('Signups').getDataRange().getValues()[0].map(key_);
+    if (headers.indexOf('friend_code') === -1) return;
+    const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    const rows = countFriends_(ss);
+    const counts = signupCounts_(ss);
+    readRows_(ss.getSheetByName('Events')).forEach(r => {
+      if (!r.id || isHiddenRow_(r) || !(Number(r.friend_fee) > 0)) return;
+      if (daysBetween_(today, asDate_(r.date, tz)) !== FRIEND_CHECK_DAYS) return;
+      const event = toEvent_(r, counts[r.id] || 0, tz);
+      const unused = rows.filter(s => String(s.event_id).trim() === event.id && s.friend_code && !s.count && !isYes_(s.is_cancelled) &&
+        !(s.timestamp instanceof Date && isEarlyWithFriends_(event, Utilities.formatDate(s.timestamp, tz, 'yyyy-MM-dd'))));
+      if (unused.length) unusedLinksMail_(ss, event, unused);
+    });
+  } catch (err) {
+    console.error('friend link check failed: ' + err);
+  }
+}
+
+function unusedLinksMail_(ss, event, people) {
+  const to = String(settingsMap_(ss).notify_email || '').trim() || Session.getEffectiveUser().getEmail();
+  if (!to || /^(off|no|n|none)$/i.test(to)) return;
+  const more = event.fee - event.friendFee;
+  const ig = p => String(p.instagram).replace(/^@?/, '');
+  const notes = ['maybe their friend signed up without the link, so ask first. if no friend is coming, it\'s RM ' + more + ' more at the door.'];
+  if (event.spotsLeft <= 0) notes.push('heads up: this jam is full, so their friends may not have been able to join.');
+  MailApp.sendEmail({
+    to: to,
+    subject: '✎ friend links nobody used: ' + event.shortTitle + ' (' + people.length + ')',
+    body: 'these people paid RM ' + event.friendFee + ' to bring friends to ' + event.shortTitle + ' (' + longDate_(event.date) + '), but nobody has joined with their link yet:\n\n' +
+      people.map(p => '- ' + p.name + ' · @' + ig(p) + ' · ' + waLink_(p.phone)).join('\n') + '\n\n' + notes.join('\n') + '\n\n' + ss.getUrl(),
+    htmlBody: '<div style="font-family:sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d">' +
+      '<p>these people paid RM ' + event.friendFee + ' to bring friends to <b>' + esc_(event.shortTitle) + '</b> (' + longDate_(event.date) + '), but nobody has joined with their link yet:</p><ul>' +
+      people.map(p => '<li><b>' + esc_(p.name) + '</b> · <a href="https://instagram.com/' + encodeURIComponent(ig(p)) + '">@' + esc_(ig(p)) + '</a> · <a href="' + esc_(waLink_(p.phone)) + '">WhatsApp</a></li>').join('') +
+      '</ul><p>' + notes.map(esc_).join('<br>') + '</p><p><a href="' + ss.getUrl() + '">open the sheet</a></p></div>',
+    name: 'laidoodle',
+  });
+}
+
 // ---------- POST: a sign-up from the form ----------
 
 function doPost(e) {
@@ -382,8 +488,14 @@ function doPost(e) {
 
     const now = new Date();
     let receipt = '';
-    const friends = String(body.friends || '').trim().slice(0, 200);
-    const amount = priceOn_(event, today, !!friends);
+    const signups = ss.getSheetByName('Signups');
+    upgradeHeaders_(signups, SIGNUP_HEADERS, { friends: 'friend_code' }); // adds new columns (like joined_before) without re-running setup
+    // friend links: `through` = whose link they came with; `bringing` = they want a link of their own
+    const through = event.fee > 0 && event.friendFee > 0 ? inviter_(ss, event.id, body.with) : null;
+    const bringing = !through && !!body.bringing && event.fee > 0 && event.friendFee > 0;
+    const amount = priceOn_(event, today, !!through || bringing);
+    // early birds get a link too, so their friends can still pay friend_fee after the early-bird days
+    const code = bringing || (!through && isEarlyWithFriends_(event, today)) ? friendCode_(ss, body.name, body.instagram) : '';
     if (event.fee > 0 && body.receipt && body.receipt.data) {
       const bytes = Utilities.base64Decode(body.receipt.data);
       if (bytes.length > MAX_RECEIPT_BYTES) return json_({ ok: false, error: 'receipt_too_big' });
@@ -405,7 +517,9 @@ function doPost(e) {
       source: String(body.source || '').slice(0, 120), // "how did u find laidoodle?"; older cached pages don't ask
       paid: event.fee > 0 ? (body.paid ? 'yes' : 'no') : 'free',
       amount: event.fee > 0 ? amount : '',
-      friends: friends,
+      friend_code: code,
+      joined_through: through ? through.name + ' (' + through.code + ')' : '',
+      friends_joined: code ? 0 : '',
       receipt: receipt,
       notes: body.notes || '',
       extra_answers: extra,
@@ -415,13 +529,12 @@ function doPost(e) {
       agree_marketing: body.agree_marketing ? 'yes' : 'no', // the form requires it; older cached pages may not send it
       is_cancelled: 'N',
     };
-    const signups = ss.getSheetByName('Signups');
-    upgradeHeaders_(signups, SIGNUP_HEADERS, {}); // adds new columns (like joined_before) without re-running setup
     appendByHeader_(signups, signup);
+    if (through) countFriends_(ss);
     lock.releaseLock(); // the sign-up is saved; the email below doesn't need to hold anyone else up
     notifyHost_(ss, event, signup);
-    confirmToDoodler_(ss, event, signup);
-    return json_({ ok: true });
+    confirmToDoodler_(ss, event, Object.assign({ bringing: bringing }, signup));
+    return json_({ ok: true, friendCode: code });
   } finally {
     lock.releaseLock();
   }
@@ -549,7 +662,8 @@ function notifyHost_(ss, event, s) {
       ['joined before?', s.joined_before],
       ['found us via', s.source],
       ['paid', s.paid + (s.amount ? ' · RM ' + s.amount : '')],
-      ['coming with', s.friends],
+      ['joined through', s.joined_through],
+      ['their friend link', s.friend_code ? friendUrl_(event.id, s.friend_code) : '', s.friend_code ? friendUrl_(event.id, s.friend_code) : ''],
       ['marketing ok', s.agree_marketing],
       ['receipt', s.receipt ? 'open receipt' : '', s.receipt],
       ['anything to know', s.notes],
@@ -631,14 +745,16 @@ function jamEmailParts_(ss, event, s) {
 function confirmToDoodler_(ss, event, s) {
   try {
     const x = jamEmailParts_(ss, event, s);
-    // with-friends price: each friend still needs their own sign-up
-    const joinUrl = SITE_URL + 'join/?id=' + encodeURIComponent(event.id);
-    const friendsHtml = s.friends ? '<p style="margin:16px 0 0;padding:10px 12px;background:#fbe3e6;border:2px dashed #E4566A">' +
-      '<b>this only saves ur spot!</b> ' + esc_(s.friends) + ' still need to sign up &amp; pay too. send them this link: ' +
-      '<a href="' + esc_(joinUrl) + '" style="color:#2b3a9e">' + esc_(joinUrl) + '</a><br>' +
-      'at the payment step they pick "with friend(s)" and put ur name, so it\'s RM ' + event.friendFee + ' for them too.</p>' : '';
-    const friendsText = s.friends ? '\n\nthis only saves ur spot! ' + s.friends + ' still need to sign up & pay too. send them this link: ' + joinUrl +
-      '\nat the payment step they pick "with friend(s)" and put ur name, so it\'s RM ' + event.friendFee + ' for them too.' : '';
+    // their personal friend link (friend_fee jams): what to do with it depends on how they signed up
+    const url = s.friend_code ? friendUrl_(event.id, s.friend_code) : '';
+    const more = event.fee - event.friendFee;
+    const lead = s.bringing ? 'send ur friends this link!' : 'wanna bring friends?';
+    const why = s.bringing
+      ? "this only saves ur spot. each friend signs up with ur link and pays RM " + event.friendFee + ' too. if no one joins with it, it\'s RM ' + more + ' more for u at the door.'
+      : 'with ur link they pay RM ' + event.friendFee + ' too, even after the early bird ends.';
+    const friendsHtml = url ? '<p style="margin:16px 0 0;padding:10px 12px;background:#fbe3e6;border:2px dashed #E4566A">' +
+      '<b>' + lead + '</b> ' + esc_(why) + '<br><a href="' + esc_(url) + '" style="color:#2b3a9e">' + esc_(url) + '</a></p>' : '';
+    const friendsText = url ? '\n\n' + lead + ' ' + why + '\n' + url : '';
     const html = '<div style="font-family:sans-serif;font-size:15px;line-height:1.5;color:#1d1d1d;max-width:480px">' +
       '<p style="font-size:20px;margin:0 0 8px">hi ' + esc_(s.name) + ', u\'re in! ✎</p>' +
       '<p style="margin:0 0 14px">see u at <b>' + esc_(event.shortTitle) + '</b>' + (event.title && event.title !== event.shortTitle ? ' (' + esc_(event.title) + ')' : '') + '.</p>' +
@@ -673,6 +789,7 @@ function confirmToDoodler_(ss, event, s) {
 // gets the same reminder twice. Then sends you a short summary.
 function sendReminders() {
   runReminders_(false);
+  checkFriendLinks_();
 }
 
 function runReminders_(dryRun) {

@@ -19,7 +19,7 @@ window.LAIDOODLE = {
     },
     events: [
       { id: 'jam-05', shortTitle: 'Doodle Jam #05', title: 'autumn leaves & lemon tea', date: '2026-11-14', dayLabel: 'Sat', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'café TBD', venue: 'café name, street', mapUrl: '', fee: 10, feeIncludes: '1 drink', capacity: 8, spotsLeft: 4, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 4, thumbnail: '', costRemark: '', mapPoint: [3.130, 101.671], area: 'Bangsar' },
-      { id: 'jam-06', format: 'vision-board', shortTitle: 'Dear Future Me', title: 'Vision-board jam #1: Dear Future Me', date: '2026-12-12', dayLabel: 'Sat', timeShort: '2pm', timeRange: '2pm–5pm', venueShort: 'Event Space', venue: 'Goodnosh PJ @ The Third Place', mapUrl: '', fee: 49, earlyFee: 45, earlyUntil: '2026-12-06', friendFee: 45, feeIncludes: 'art materials + kombucha', capacity: 12, spotsLeft: 12, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 0, thumbnail: '', costRemark: '' },
+      { id: 'jam-06', format: 'vision-board', shortTitle: 'Dear Future Me', title: 'Vision-board jam #1: Dear Future Me', date: '2026-12-12', dayLabel: 'Sat', timeShort: '2pm', timeRange: '2pm–5pm', venueShort: 'Event Space', venue: 'Goodnosh PJ @ The Third Place', mapUrl: '', fee: 49, earlyFee: 45, earlyUntil: '2026-12-06', friendFee: 45, friendLinks: true, feeIncludes: 'art materials + kombucha', capacity: 12, spotsLeft: 12, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 0, thumbnail: '', costRemark: '' },
       { id: 'winter-zine', shortTitle: 'Winter zine jam', title: 'winter zine jam', date: '2026-12-06', dayLabel: 'Sun', timeShort: '3pm', timeRange: '3–6pm', venueShort: 'café TBD', venue: 'café TBD', mapUrl: '', fee: 0, capacity: 8, spotsLeft: 8, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 0, thumbnail: '', costRemark: '' },
       { id: 'jam-04', shortTitle: '#04 picnic edition', title: 'picnic edition', date: '2025-10-12', dayLabel: 'Sun', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'park', venue: 'park', mapUrl: '', fee: 0, capacity: 10, spotsLeft: 1, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 9, thumbnail: '', costRemark: '', mapPoint: [3.107, 101.607], area: 'Petaling Jaya (PJ)' },
       { id: 'jam-03', shortTitle: '#03 rainy café', title: 'rainy café', date: '2025-09-21', dayLabel: 'Sun', timeShort: '2pm', timeRange: '2–5pm', venueShort: 'café', venue: 'café', mapUrl: '', fee: 0, capacity: 8, spotsLeft: 2, photos: [], cafePhotos: [], extraQuestions: [], doodlers: 6, thumbnail: '', costRemark: '', mapPoint: [3.146, 101.711], area: 'Bukit Bintang' },
@@ -45,7 +45,7 @@ window.LD = {
   url: {
     home: () => LD_ROOT,
     jam: id => `${LD_ROOT}jam/?id=${encodeURIComponent(id)}`,
-    join: id => `${LD_ROOT}join/?id=${encodeURIComponent(id)}`,
+    join: (id, friendCode) => `${LD_ROOT}join/?id=${encodeURIComponent(id)}${friendCode ? `&with=${encodeURIComponent(friendCode)}` : ''}`,
   },
 
   // True when the visitor arrived here from that page of this site (so "back" can return to the same spot).
@@ -97,6 +97,19 @@ window.LD = {
     const res = await fetch(cfg.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
     if (!res.ok) throw new Error(`signup: ${res.status}`);
     return res.json();
+  },
+
+  // Whose friend link is this? → { name }, or null if the link isn't right.
+  async friend(id, code) {
+    const cfg = window.LAIDOODLE;
+    if (!cfg.apiUrl) return null;
+    try {
+      const res = await fetch(`${cfg.apiUrl}?action=friend&event=${encodeURIComponent(id)}&code=${encodeURIComponent(code)}`);
+      const who = await res.json();
+      return who.ok ? { name: who.name } : null;
+    } catch (err) {
+      return null;
+    }
   },
 
   loadError() {
