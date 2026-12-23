@@ -27,6 +27,7 @@ const EVENT_HEADERS = [
   'format',      // which kind of jam (formats.js on the site): empty = doodle jam, or e.g. vision-board
   'early_fee',   // early-bird price in RM (optional); `fee` is the normal price
   'early_until', // last day of the early-bird price, e.g. 2026-12-06
+  'friend_fee',  // price each in RM for people who come with friend(s), any day (optional)
   // for your own tracking (the site ignores these):
   'announced_at',   // when you posted the jam, so the dashboard can measure time to fill
   'cost_total',     // what the jam cost you in RM (venue, drinks, snacks, materials)
@@ -45,7 +46,8 @@ const SIGNUP_HEADERS = [
   'paid', 'receipt', 'notes', 'extra_answers',
   'agree_safe', 'agree_fee', 'agree_photos', CANCELLED_COL, 'email', 'agree_marketing', 'joined_before',
   'source',   // "how did u find laidoodle?" on the form
-  'amount',   // RM charged at sign-up (early-bird or normal price)
+  'amount',   // RM charged at sign-up (early-bird, with-friends or normal price)
+  'friends',  // who they said they're coming with, when that got them the friend_fee price
   'attended', // you fill in Y/N after the jam
 ];
 
@@ -234,6 +236,7 @@ function receiptName_(eventName, person, original, when, tz) {
 
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'sync') return syncPage_(); // the dashboard's "Sync data" button (Stats.gs)
+  if (e && e.parameter && e.parameter.action === 'checkin') return checkinPage_(e.parameter.event); // the attendance QR code
   const ss = SpreadsheetApp.getActive();
   const counts = signupCounts_(ss);
   const waiting = waitlistCounts_(ss);
@@ -262,6 +265,7 @@ function toEvent_(r, taken, tz) {
     fee: Number(r.fee) || 0,
     earlyFee: Number(r.early_fee) || 0,
     earlyUntil: asDate_(r.early_until, tz),
+    friendFee: Number(r.friend_fee) || 0,
     format: String(r.format || '').trim().toLowerCase(),
     capacity: capacity,
     spotsLeft: Math.max(0, capacity - taken),
@@ -274,6 +278,76 @@ function toEvent_(r, taken, tz) {
     doodlers: r.doodlers === '' ? taken : Number(r.doodlers),
     mapPoint: mapPoint_(r.map_area), // [lat, lng] for the "where we've explored" map, or null
   };
+}
+
+// ---------- attendance: a QR code at the jam → this page → attended = Y in Signups ----------
+//
+// The QR code opens  <web app URL>?action=checkin  (one code works for every jam: it checks people in
+// to whichever jam is on today). Add &event=jam-06 to pin it to one jam instead.
+// People type their IG handle (or name); the matching sign-up gets attended = Y and checked_in_at = now.
+
+function checkinPage_(eventId) {
+  const html = '<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8">' +
+    '<style>' +
+    'body{margin:0;background:#F7EFDF;color:#1F35B3;font-family:"DM Sans",system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center}' +
+    '.card{width:min(360px,88vw);background:#fff;border:2.5px solid #1F35B3;padding:26px 22px;transform:rotate(-1deg);box-shadow:6px 6px 0 #E4566A}' +
+    'h1{margin:0 0 6px;font-size:28px;line-height:1.1}p{margin:0 0 16px;font-size:15px;line-height:1.4}' +
+    'input{box-sizing:border-box;width:100%;font:inherit;font-size:18px;padding:12px;border:2px solid #1F35B3;background:#F7EFDF;color:#1F35B3;outline:none}' +
+    'button{margin-top:12px;width:100%;font:inherit;font-size:18px;font-weight:700;padding:12px;border:2px solid #1F35B3;background:#E4566A;color:#fff;cursor:pointer}' +
+    'button:disabled{opacity:.5}#msg{margin-top:14px;font-size:16px;min-height:22px}.ok{font-size:22px;font-weight:700}' +
+    '</style></head><body><div class="card" id="card">' +
+    '<h1>hi hi, u made it ✎</h1><p>type ur IG handle (or the name u signed up with) to check in</p>' +
+    '<form id="f"><input id="who" placeholder="@yourhandle" autocomplete="off" autocapitalize="off" autofocus>' +
+    '<button id="go">check me in →</button></form><div id="msg"></div></div>' +
+    '<script>' +
+    'var ev=' + JSON.stringify(String(eventId || '')) + ';' +
+    'document.getElementById("f").onsubmit=function(e){e.preventDefault();var who=document.getElementById("who").value.trim();if(!who)return;' +
+    'var b=document.getElementById("go"),m=document.getElementById("msg");b.disabled=true;m.textContent="checking…";' +
+    'google.script.run.withSuccessHandler(function(r){b.disabled=false;' +
+    'if(r.ok){document.getElementById("card").innerHTML="<h1>"+(r.again?"already checked in ✓":"ur checked in ✓")+"</h1><p class=ok>welcome to "+r.event+", "+r.name+"!</p><p>grab a seat & have fun ♡</p>";}' +
+    'else m.textContent=r.error==="no_jam"?"no jam on today, hmm":"can\'t find that one. try the name u signed up with, or find daron 👋";})' +
+    '.withFailureHandler(function(){b.disabled=false;m.textContent="oops, something broke. try again or find daron 👋";})' +
+    '.checkIn(ev,who);};' +
+    '</script></body></html>';
+  return HtmlService.createHtmlOutput(html)
+    .setTitle('laidoodle · check in')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// Called from the check-in page. → { ok, name, event, again } or { ok: false, error }
+function checkIn(eventId, who) {
+  const flat = s => String(s || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s+/g, ' ');
+  const typed = flat(who);
+  if (!typed) return { ok: false, error: 'not_found' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActive();
+    const tz = ss.getSpreadsheetTimeZone();
+    const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    // the jam(s) this check-in is for: the one asked for, else every jam dated today
+    const jams = {};
+    readRows_(ss.getSheetByName('Events')).forEach(r => {
+      const id = String(r.id).trim();
+      if (id && (eventId ? id === String(eventId).trim() : asDate_(r.date, tz) === today)) jams[id] = String(r.short_title || id);
+    });
+    if (!Object.keys(jams).length) return { ok: false, error: 'no_jam' };
+
+    const signups = ss.getSheetByName('Signups');
+    upgradeHeaders_(signups, ['attended', 'checked_in_at'], {});
+    const headers = signups.getRange(1, 1, 1, signups.getLastColumn()).getValues()[0].map(key_);
+    const rows = readRows_(signups);
+    const live = rows.map((s, i) => ({ s: s, i: i })).filter(x => jams[String(x.s.event_id).trim()] && !isYes_(x.s.is_cancelled));
+    const hit = live.find(x => flat(x.s.instagram) === typed) || live.find(x => flat(x.s.name) === typed);
+    if (!hit) return { ok: false, error: 'not_found' };
+
+    const again = isYes_(hit.s.attended);
+    signups.getRange(hit.i + 2, headers.indexOf('attended') + 1).setValue('Y');
+    if (!again) signups.getRange(hit.i + 2, headers.indexOf('checked_in_at') + 1).setValue(new Date());
+    return { ok: true, again: again, name: String(hit.s.name), event: jams[String(hit.s.event_id).trim()] };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---------- POST: a sign-up from the form ----------
@@ -307,7 +381,8 @@ function doPost(e) {
 
     const now = new Date();
     let receipt = '';
-    const amount = priceOn_(event, today);
+    const friends = String(body.friends || '').trim().slice(0, 200);
+    const amount = priceOn_(event, today, !!friends);
     if (event.fee > 0 && body.receipt && body.receipt.data) {
       const bytes = Utilities.base64Decode(body.receipt.data);
       if (bytes.length > MAX_RECEIPT_BYTES) return json_({ ok: false, error: 'receipt_too_big' });
@@ -329,6 +404,7 @@ function doPost(e) {
       source: String(body.source || '').slice(0, 120), // "how did u find laidoodle?"; older cached pages don't ask
       paid: event.fee > 0 ? (body.paid ? 'yes' : 'no') : 'free',
       amount: event.fee > 0 ? amount : '',
+      friends: friends,
       receipt: receipt,
       notes: body.notes || '',
       extra_answers: extra,
@@ -472,6 +548,7 @@ function notifyHost_(ss, event, s) {
       ['joined before?', s.joined_before],
       ['found us via', s.source],
       ['paid', s.paid + (s.amount ? ' · RM ' + s.amount : '')],
+      ['coming with', s.friends],
       ['marketing ok', s.agree_marketing],
       ['receipt', s.receipt ? 'open receipt' : '', s.receipt],
       ['anything to know', s.notes],
@@ -902,8 +979,10 @@ function safeCell_(v) {
 }
 
 // The price on a given day (YYYY-MM-DD): early_fee up to and including early_until, then fee.
-function priceOn_(event, day) {
-  return event.earlyFee > 0 && event.earlyUntil && day <= event.earlyUntil ? event.earlyFee : event.fee;
+// People coming with friend(s) pay friend_fee instead, whenever that is cheaper.
+function priceOn_(event, day, withFriends) {
+  const solo = event.earlyFee > 0 && event.earlyUntil && day <= event.earlyUntil ? event.earlyFee : event.fee;
+  return withFriends && event.friendFee > 0 ? Math.min(solo, event.friendFee) : solo;
 }
 
 // The "bring" line in confirmation and reminder emails, per format (keep in step with formats.js on the site).

@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../styles.css?v=202612021000">
-<script src="../data.js?v=202612021000"></script>
+<link rel="stylesheet" href="../styles.css?v=202612231000">
+<script src="../data.js?v=202612231000"></script>
 <script src="../formats.js?v=202612010900"></script>
 </head>
 <body>
@@ -95,8 +95,8 @@
     const includes = e.feeIncludes ? ` · includes ${esc(e.feeIncludes)}` : ' commitment fee';
     const cost = e.fee > 0
       ? (price.early
-        ? `<b>RM ${esc(price.now)}</b> early bird till ${esc(shortDate(price.until))}${includes}<span class="cost-after">RM ${esc(price.full)} after that</span>`
-        : `RM ${esc(price.now)}${includes}`)
+        ? `<b>RM ${esc(price.now)}</b> early bird till ${esc(shortDate(price.until))}${includes}<span class="cost-after">RM ${esc(price.full)} after that${price.friend ? `, or still <b>RM ${esc(price.friend)} each</b> if u come with friend(s)` : ''}</span>`
+        : `RM ${esc(price.now)}${includes}${price.friend ? `<span class="cost-after">come with friend(s), as many as u like: <b>RM ${esc(price.friend)} each</b></span>` : ''}`)
       : 'free · just order something at the café ☕';
     // past jams: the bar shows how many doodlers came (the sheet's doodlers column, or sign-ups if empty)
     const taken = ended ? Number(e.doodlers) || 0 : e.capacity - e.spotsLeft;

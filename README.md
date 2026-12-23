@@ -68,6 +68,7 @@ Changes show up on the site the next time someone loads the page. No redeploys.
 | `format` | which kind of jam, which sets the jam page's tag, materials, how it works, bring-your-own and inspo. Empty = normal doodle jam. The kinds and their wording live in `formats.js` (add a new kind there, then type its name here). | `vision-board` |
 | `early_fee` | optional early-bird price in RM. `fee` is then the normal price after the cutoff. | `45` |
 | `early_until` | the **last** day of the early-bird price (Malaysia time). From the next day the site, form and emails use `fee`. | `2026-12-06` |
+| `friend_fee` | optional price **each**, in RM, for people who come with friend(s), any number of them. When it's cheaper than today's price, the form's payment step asks *"coming with friends?"* and who. Each friend still fills in the form and pays for their own spot. It runs on trust: check the `friends` column in Signups. | `45` |
 
 - **Photo folders:** just paste the folder link. The script switches each photo in it to *anyone with the link* so visitors can see it (your receipts folder is never touched). New photos you drop into a folder show up on the site within ~10 minutes.
 - **Add a jam:** add a row.
@@ -83,7 +84,8 @@ A row is added for each person who signs up. For paid jams a receipt upload is r
 - **`attended`:** after a jam, set `Y` for people who came and `N` for no-shows (pick from the dropdown). The dashboard uses it for the show-up rate.
 - You can add your own columns (e.g. `confirmed`, `notes to self`). The script only fills in its own columns and leaves yours alone.
 - Tip: **Data → Create a filter** on `event_id` shows one jam's list.
-- `amount` is the RM charged at sign-up (early-bird or normal price).
+- `amount` is the RM charged at sign-up (early-bird, with-friends or normal price).
+- `friends` is who they said they're coming with, when they picked the with-friends price.
 
 ### Waitlist (Waitlist tab)
 
