@@ -7,6 +7,8 @@
  *
  *   Someone changed phones?   Clear their device_1 and device_2 cells.
  *   Let someone in by hand?   Put Y in "attended" on their row in Signups.
+ *   Testing?                  Type the word from Settings → tester_word instead of a handle: it always opens, on any number of devices.
+ *                             Keep it to yourself. Change the word and every device that used it is asked again.
  *
  * Code.gs needs one line for this, at the top of doPost:   if (body.action === 'play') return json_(playPass_(body));
  */
@@ -29,6 +31,9 @@ function playPass_(body) {
   const handle = igHandle_(body.handle);
   const device = String(body.device || '');
   if (!/^[a-z0-9._]{1,40}$/.test(handle) || !/^[A-Za-z0-9-]{16,64}$/.test(device)) return { ok: false, error: 'invalid' };
+
+  const word = igHandle_(settingsMap_(SpreadsheetApp.getActive()).tester_word);
+  if (word.length >= 8 && handle === word) return { ok: true, name: 'boss' }; // nothing is written down: testers don't use up devices
 
   const cache = CacheService.getScriptCache();
   const misses = Number(cache.get('pass-misses')) || 0;

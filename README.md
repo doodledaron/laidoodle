@@ -104,7 +104,8 @@ The home page's **play** button opens the 3D gallery ([its own repo](https://git
 - **So: fill in `attended` after every jam.** An empty cell counts as "didn't come".
 - Each person's pass works on **2 devices**. The **Passes** tab makes itself the first time and remembers them.
 - **New phone?** Clear their `device_1` and `device_2` cells. `turned_away` counts tries on a third device.
-- `host_instagram` in Settings always gets in (also on 2 devices).
+- `host_instagram` in Settings gets in too (also on 2 devices).
+- **Testing?** Type the word from Settings → `tester_word` instead of a handle. It always opens, on any number of devices (at least 8 letters, numbers, dots or underscores). Keep it private; change it and every device that used it is asked again.
 - It's a front door, not a lock: the gallery's files are public.
 - **One-time setup:** paste `Pass.gs` into Apps Script as a new file named `Pass`, add its one line to `doPost` (see the top of the file), then **Deploy → Manage deployments → New version**.
 
