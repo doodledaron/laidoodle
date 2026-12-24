@@ -5,6 +5,8 @@
  * The gallery sends an IG handle. It opens when that handle has attended = Y on any jam in Signups (cancelled rows don't count).
  * Each person's pass works on PASS_DEVICES devices. They are remembered in the Passes tab, which makes itself the first time.
  *
+ * Every visit is also written down in the Plays tab (one row each: when, who, how), and counted in Passes → times_played.
+ *
  *   Someone changed phones?   Clear their device_1 and device_2 cells.
  *   Let someone in by hand?   Put Y in "attended" on their row in Signups.
  *   Testing?                  Type the word from Settings → tester_word instead of a handle: it always opens, on any number of devices.
@@ -14,7 +16,10 @@
  */
 
 const PASS_DEVICES = 2;
-const PASS_HEADERS = ['handle', 'name', 'device_1', 'device_2', 'first_played', 'last_played', 'turned_away']; // turned_away: tries on a third device
+const PASS_HEADERS = ['handle', 'name', 'device_1', 'device_2', 'first_played', 'last_played', 'turned_away', 'times_played']; // turned_away: tries on a third device
+
+const PLAY_HEADERS = ['played_at', 'handle', 'name', 'visit']; // visit: first time | new device | came back
+const PLAY_GAP_MIN = 5; // opening the page again within this many minutes is the same visit
 
 // "@Sam.Doodles ", "sam.doodles", "https://www.instagram.com/sam.doodles/?hl=en" → "sam.doodles"
 function igHandle_(v) {
@@ -53,6 +58,7 @@ function playPass_(body) {
 
     const isNew = !ss.getSheetByName('Passes');
     const sheet = ensureSheet_(ss, 'Passes', PASS_HEADERS);
+    if (sheet.getLastColumn() < PASS_HEADERS.length) upgradeHeaders_(sheet, PASS_HEADERS, {}); // adds times_played to an older tab
     if (isNew) sheet.getRange('A:D').setNumberFormat('@'); // plain text, so a handle or an id never turns into a number
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(key_);
     const set = (row, key, value) => sheet.getRange(row, headers.indexOf(key) + 1).setValue(value);
@@ -62,9 +68,11 @@ function playPass_(body) {
 
     if (i === -1) {
       if (body.again) return { ok: false, error: 'signed_out' };
-      appendByHeader_(sheet, { handle: handle, name: name, device_1: device, first_played: now, last_played: now, turned_away: 0 });
+      appendByHeader_(sheet, { handle: handle, name: name, device_1: device, first_played: now, last_played: now, turned_away: 0, times_played: 1 });
+      logPlay_(ss, now, handle, name, 'first time');
       return { ok: true, name: name };
     }
+    let visit = 'came back';
     const slots = [];
     for (let n = 1; n <= PASS_DEVICES; n++) slots.push('device_' + n);
     if (!slots.some(k => String(rows[i][k]) === device)) {
@@ -75,10 +83,30 @@ function playPass_(body) {
         return { ok: false, error: 'full' };
       }
       set(i + 2, free, device);
+      visit = 'new device';
+    }
+    const last = new Date(rows[i].last_played).getTime() || 0;
+    if (visit === 'new device' || now.getTime() - last > PLAY_GAP_MIN * 60000) {
+      set(i + 2, 'times_played', (Number(rows[i].times_played) || 0) + 1);
+      logPlay_(ss, now, handle, name, visit);
     }
     set(i + 2, 'last_played', now);
     return { ok: true, name: name };
   } finally {
     lock.releaseLock();
+  }
+}
+
+// One row in the Plays tab, which makes itself the first time. For Daron only: the site never reads it.
+// If writing fails, the person still gets in.
+function logPlay_(ss, when, handle, name, visit) {
+  try {
+    const isNew = !ss.getSheetByName('Plays');
+    const sheet = ensureSheet_(ss, 'Plays', PLAY_HEADERS);
+    if (isNew) sheet.getRange('B:C').setNumberFormat('@');
+    appendByHeader_(sheet, { played_at: when, handle: handle, name: name, visit: visit });
+    if (isNew) sheet.getRange('A:A').setNumberFormat('ddd d mmm yyyy h:mm am/pm');
+  } catch (err) {
+    console.error('Plays tab: ' + err);
   }
 }
