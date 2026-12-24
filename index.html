@@ -21,7 +21,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=202612241100">
+<link rel="stylesheet" href="styles.css?v=202612241500">
+<link rel="preconnect" href="https://doodledaron.github.io">
+<script src="gallery-card.js?v=202612241500" defer></script>
 <script src="data.js?v=202612232200"></script>
 <script src="map.js?v=202610250842"></script>
 </head>
@@ -72,14 +74,16 @@
   </section>
 
   <section class="play" id="gallery">
-    <h2 class="h-section" style="margin:0">our little gallery</h2>
-    <div class="play__card">
-      <a class="play__photo placeholder" href="https://doodledaron.github.io/laidoodle-gallery/" target="_blank" rel="noopener" aria-label="play the gallery" style="background-image:url(assets/gallery.jpg)"></a>
-      <div class="play__row">
-        <p>been to a jam? walk around our doodles, order a kopi, draw at the long table. just need ur IG handle ✎</p>
-        <a class="pill pill--blue" href="https://doodledaron.github.io/laidoodle-gallery/" target="_blank" rel="noopener">play</a>
-      </div>
-    </div>
+    <a class="play__wall" href="https://doodledaron.github.io/laidoodle-gallery/" tabindex="-1" aria-hidden="true">
+      <span class="play__print" style="--x:16;--y:26;--w:116;--turn:-4deg"><img src="assets/gallery/sunflower.webp" alt=""></span>
+      <span class="play__print" style="--x:142;--y:6;--w:226;--turn:2deg"><img src="assets/gallery/sleepy-eyes.webp" alt=""></span>
+      <span class="play__print" style="--x:206;--y:204;--w:166;--turn:-2.5deg"><img src="assets/gallery/house.webp" alt=""></span>
+    </a>
+    <div class="play__man"><img src="assets/doodles/figure-hello.png" alt=""></div>
+    <p class="play__says">eh, that one<br>is mine!</p>
+    <h2 class="play__title"><span>our doodles</span> <span>got a gallery</span></h2>
+    <p class="play__note">come see what’s on the wall. been to a jam? ur IG handle opens it.</p>
+    <a class="play__go" href="https://doodledaron.github.io/laidoodle-gallery/" aria-label="play the gallery">play</a>
   </section>
 
   <section id="past">
