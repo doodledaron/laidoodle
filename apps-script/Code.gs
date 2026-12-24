@@ -462,6 +462,7 @@ function unusedLinksMail_(ss, event, people) {
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'invalid' }); }
+  if (body.action === 'play') return json_(playPass_(body)); // the gallery's front door (Pass.gs)
   if (body.website) return json_({ ok: true }); // honeypot: bots fill this, people never see it
 
   const required = ['event_id', 'name', 'instagram', 'phone', 'doodly', 'email'];

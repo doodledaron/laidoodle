@@ -97,6 +97,17 @@ When a jam is full, its page shows **join the waitlist →**, and the same form 
 - **A spot opens:** set the cancelled person's `isCancelled? (Y/N)` to `Y`, then message the first person in line for that jam (WhatsApp/IG). Note it in `contacted`. They sign up through the normal form. Anyone browsing can also take the spot, so message them quickly.
 - The jam page shows how many are waiting ("this jam is full · 3 waiting").
 
+### The gallery's play button (Passes tab)
+
+The home page's **play** button opens the 3D gallery ([its own repo](https://github.com/doodledaron/laidoodle-gallery)). The gallery asks for an IG handle (with or without the @) and `apps-script/Pass.gs` lets them in if that handle has `attended = Y` on any jam in Signups and isn't cancelled.
+
+- **So: fill in `attended` after every jam.** An empty cell counts as "didn't come".
+- Each person's pass works on **2 devices**. The **Passes** tab makes itself the first time and remembers them.
+- **New phone?** Clear their `device_1` and `device_2` cells. `turned_away` counts tries on a third device.
+- `host_instagram` in Settings always gets in (also on 2 devices).
+- It's a front door, not a lock: the gallery's files are public.
+- **One-time setup:** paste `Pass.gs` into Apps Script as a new file named `Pass`, add its one line to `doPost` (see the top of the file), then **Deploy → Manage deployments → New version**.
+
 ### Sign-up emails
 
 Every new sign-up emails you the details: name, IG (tap to open), WhatsApp (tap to chat), how doodly, whether they joined before, paid, a receipt link, their answers, and spots left. It goes to `notify_email` in Settings. Gmail lets a script send about 100 emails a day, far more than a jam needs. If an email ever fails, the sign-up is still saved.
@@ -204,6 +215,7 @@ The live site keeps using the old version until you run **Deploy → Manage depl
 | `data.js` | `apiUrl` + sample data + small shared helpers |
 | `styles.css` | all styling |
 | `apps-script/Code.gs` | the Google Sheet backend |
+| `apps-script/Pass.gs` | who may enter the 3D gallery (another file in the same Apps Script project) |
 | `apps-script/Stats.gs` | Instagram and Threads stats into the Posts tab (second file in the same Apps Script project) |
 
 Preview locally: `python3 -m http.server` in this folder, then open http://localhost:8000.

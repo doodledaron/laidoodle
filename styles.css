@@ -196,6 +196,15 @@ button.pill { border: 0; }
 .event-row__meta { font-size: 13px; line-height: 1.35; color: var(--cobalt-soft); margin-top: 2px; }
 .event-row .pill { transform: rotate(-3deg); }
 
+/* the 3D gallery: a room for people who have been to a jam */
+.play { padding: 30px 14px 0; }
+.play .h-section { padding: 0 4px 10px; }
+.play__card { padding: 20px 24px 22px; background: var(--sheet); filter: var(--shadow); transform: rotate(.6deg); }
+.play__photo { height: 170px; clip-path: var(--torn-photo); }
+.play__row { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.play__row p { flex: 1; margin: 0; font-size: 14px; line-height: 1.45; }
+.play__row .pill { flex: none; padding: 13px 24px 14px; font-size: 17px; transform: rotate(-3deg); }
+
 .past {
   display: flex; gap: 14px;
   overflow-x: auto;
